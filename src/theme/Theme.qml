@@ -18,6 +18,8 @@
 
 pragma Singleton
 import QtQuick
+import ".."
+import "../services"
 import "."
 
 QtObject {
@@ -52,7 +54,12 @@ QtObject {
     property int borderWidth:   Metrics.borderWidth
     property int cornerRadius:  Metrics.cornerRadius
     property int notchHeight:   Metrics.notchHeight
-        
+    property int notchHeightLeft:   PrefsService.notchHeightLeft
+    property int notchHeightCenter: PrefsService.notchHeightCenter
+    property int notchHeightRight:  PrefsService.notchHeightRight
+
+    readonly property int maxNotchHeight: Math.max(notchHeightLeft, notchHeightCenter, notchHeightRight)
+
     property int notchPadding:           Metrics.notchPadding
             
     property int lNotchMinWidth: Metrics.lNotchMinWidth

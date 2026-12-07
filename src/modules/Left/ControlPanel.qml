@@ -22,6 +22,9 @@ import Quickshell.Io
 import "../../components"
 import "../../"
 
+// ControlPanel — leftmost top-bar button. Shows the distro logo (Nerd Font
+// glyph chosen from /etc/os-release $ID) and toggles the ArchMenu popup
+// (power/session menu) via SurfaceState/Popups.
 IconBtn {
     id: rootBtn
     text: ""

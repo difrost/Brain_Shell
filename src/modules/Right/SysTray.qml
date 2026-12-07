@@ -26,6 +26,21 @@ import Quickshell.Services.SystemTray
 import "../../components"
 import "../../"
 
+// SysTray — StatusNotifier (AppIndicator) host in the right notch.
+//
+// Modelled on Quickshell's SystemTray service (StatusNotifierWatcher).
+// The RowLayout contains:
+//   • trayRow — horizontal ListView of tray icons, collapsed to zero width
+//     until opened via the toggle IconBtn on the right. When open it
+//     expands up to Layout.maximumWidth and scrolls (mouse wheel) if icons
+//     overflow; only one tray menu may be open at a time (activeMenuIndex).
+//   • IconBtn — chevron toggle for the tray strip.
+//
+// Each delegate renders the item's icon; left-click activates the app,
+// right-click opens a custom PopupWindow listing the item's menu entries
+// (rendered from QsMenuOpener's children). HyprlandFocusGrab dismisses the
+// menu when focus leaves, and any other popup opening (Popups.anyOpen)
+// closes an open tray menu.
 RowLayout {
     id: root
     property real localScale: 1.0
@@ -188,8 +203,10 @@ RowLayout {
                 anchor.item: delegateRoot
                 anchor.edges: Edges.Bottom
                 
-                implicitWidth: Math.max(Math.round(150 * localScale), (menuList.contentItem ? menuList.contentItem.childrenRect.width : 0) + Math.round(16 * localScale))
-                implicitHeight: menuList.contentHeight + Math.round(16 * localScale)
+                Component.onCompleted: {
+                    implicitWidth = Math.max(Math.round(150 * localScale), (menuList.contentItem ? menuList.contentItem.childrenRect.width : 0) + Math.round(16 * localScale))
+                    implicitHeight = menuList.contentHeight + Math.round(16 * localScale)
+                }
                 
                 Rectangle {
                     id: bgRect
@@ -216,7 +233,7 @@ RowLayout {
                         clip: true
                         
                         delegate: Rectangle {
-                            width: ListView.view.width
+                            anchors.fill: parent
                             height: modelData.isSeparator ? Math.round(8 * localScale) : Math.round(30 * localScale)
                             color: itemHover.hovered && !modelData.isSeparator ? Theme.active : "transparent"
                             radius: Math.round(4 * localScale)

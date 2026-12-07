@@ -20,6 +20,18 @@ import QtQuick
 import "../../components"
 import "../../"
 
+// LeftContent — left-notch content row of the top bar.
+//
+// Rendered inside the left notch area of DynamicSurface.qml, between the
+// left frame border and the center notch. Hosts the "control" widgets in
+// left-to-right order:
+//   ControlPanel   — OS logo button, opens the ArchMenu popup
+//   Workspaces     — numbered workspace dots + scratchpad overlay
+//   LayoutDisplayer— active tiling-layout indicator/cycler
+//
+// All children share `localScale` (screen-height-derived UI scale) and are
+// vertically centered; horizontal positioning is handled by the parent
+// notch area, so this Row must NOT center itself (see note below).
 Row {
 	property real localScale: 1.0
 	height:  parent.height

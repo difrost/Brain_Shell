@@ -70,18 +70,6 @@ Item {
                         Popups.showConfirm("Reset Wallpaper Settings?", "Are you sure you want to delete wallpaper config?", "Confirm", "reset_wallpaper")
                     }
                 }
-                SettingsDivider { localScale: root.localScale }
-                SettingsButton {
-                    localScale: root.localScale
-                    text: "Reset Profile Avatar"
-                    description: "Clear custom avatar path."
-                    buttonText: "Reset"
-                    destructive: true
-                    onClicked: {
-                        PrefsService.customAvatarPath = ""
-                        PrefsService.saveConfig()
-                    }
-                }
             }
 
             // Group 2: User Content

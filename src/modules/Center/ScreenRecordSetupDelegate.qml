@@ -23,6 +23,17 @@ import "../../theme"
 import "../../services"
 import "../../state"
 
+// ScreenRecordSetupDelegate — "record_setup" carousel delegate.
+//
+// Shown in the center notch while ShellState.screenRecord is armed but
+// ScreenRecService.recording is false (i.e. the user invoked screen
+// recording but hasn't confirmed options yet). Layout: status dot on the
+// left, a pill "Record" button in the center that starts recording via
+// ScreenRecService.startRecording(), and a cancel (✕) button on the right
+// that calls ScreenRecService.cancelSetup().
+//
+// Bound into CenterContent's ListView delegate; `itemType` gates visibility
+// so all delegates can coexist in the same delegate instance.
 Item {
     id: delegateRoot
     required property string itemType

@@ -23,7 +23,15 @@ import "../../"
 
 // Config:
 //showPercentage: bool — always show % beside icon (default: false = hover only)
-
+//
+// BatteryStatus — UPower-backed battery indicator (right notch).
+//
+// Data source: Quickshell UPower.displayDevice. Exposes percentage,
+// charging state, and a "fully charged" flag. Renders either an animated
+// charge-level glyph sequence while charging or a static level glyph when
+// discharging; color escalates to red/orange as charge drops. At ≤10%
+// discharging the icon pulses and BatteryWarning popups fire once per
+// threshold (5/10/20/30) per discharge cycle.
 Item {
     id: root
 

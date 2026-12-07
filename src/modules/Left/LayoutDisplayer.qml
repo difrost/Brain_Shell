@@ -23,7 +23,7 @@ import Quickshell.Hyprland
 import "../../"
 
 // ─── LayoutDisplayer ────────────────────────────────────────────────────────
-// Small icon button beside the Workspaces module.
+// Left-notch module: small icon button beside the Workspaces module.
 // Shows the active tiling layout for the focused workspace.
 //
 // Layout → symbol map:

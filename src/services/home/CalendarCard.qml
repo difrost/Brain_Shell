@@ -40,7 +40,7 @@ StatCard {
         "January","February","March","April","May","June",
         "July","August","September","October","November","December"
     ]
-    readonly property var _dowNames: ["Su","Mo","Tu","We","Th","Fr","Sa"]
+    readonly property var _dowNames: ["Mo","Tu","We","Th","Fr","Sa","Su"]
 
     Component.onCompleted: {
         var now   = new Date()
@@ -52,7 +52,7 @@ StatCard {
 
     function _rebuild() {
         _label = _monthNames[_month].substring(0,3).toUpperCase() + "  " + _year
-        var firstDow   = new Date(_year, _month, 1).getDay()
+        var firstDow   = (new Date(_year, _month, 1).getDay() + 6) % 7
         var daysInMon  = new Date(_year, _month + 1, 0).getDate()
         var daysInPrev = new Date(_year, _month, 0).getDate()
         var days = []

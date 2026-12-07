@@ -1,6 +1,4 @@
-ProfileCard              ProfileCard.qml
 CalendarCard             CalendarCard.qml
-ClockCard                ClockCard.qml
 QuickSettings            QuickSettings.qml
 QuickMediaWidget         QuickMediaWidget.qml
 QuickFilterPicker        QuickFilterPicker.qml

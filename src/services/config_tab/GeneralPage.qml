@@ -42,27 +42,6 @@ Item {
 
             SettingsGroup {
                 localScale: root.localScale
-                title: "Profile & Identity"
-                description: "Customize how you appear in the dashboard."
-
-                SettingsButton {
-                    localScale: root.localScale
-                    text: "Custom Avatar"
-                    description: "Image file path (~/ or absolute). Leave blank to use wallpaper."
-                    placeholder: "~/Pictures/avatar.png"
-                    inputType: "text"
-                    validateAs: "image"
-                    inputText: PrefsService.customAvatarPath
-                    buttonText: inputText !== "" ? inputText : "Browse..."
-                    onInputAccepted: function(txt) {
-                        PrefsService.customAvatarPath = txt
-                        PrefsService.saveConfig()
-                    }
-                }
-            }
-
-            SettingsGroup {
-                localScale: root.localScale
                 title: "Workspace & Focus Mode"
                 description: "Window rules, shell concealment, and workspace expansion."
 

@@ -23,6 +23,16 @@ import "../../theme"
 import "../../services"
 import "../../state"
 
+// ScreenRecordActiveDelegate — "record_active" carousel delegate.
+//
+// Shown in the center notch while ScreenRecService.recording is true.
+// Left: pulsing red dot + elapsed time (ScreenRecService.elapsedDisplay).
+// Center: live audio visualiser fed by ScreenRecService.audioBars — bars
+// turn red only when mic or system audio capture is enabled in prefs,
+// otherwise they stay dim. Right: discard (trash) and stop (■) buttons
+// wired to ScreenRecService.discardRecording()/stopRecording().
+//
+// Bound into CenterContent's ListView delegate; `itemType` gates visibility.
 Item {
     id: delegateRoot
     required property string itemType

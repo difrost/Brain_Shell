@@ -18,4 +18,5 @@ DataPage ./config_tab/DataPage.qml
 MiscPage ./config_tab/MiscPage.qml
 singleton BrightnessService BrightnessService.qml
 singleton NetworkService NetworkService.qml
+singleton WorkspaceService WorkspaceService.qml
 singleton MigrationService MigrationService.qml

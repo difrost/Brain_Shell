@@ -22,18 +22,26 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import "../../"
 
-// CenterContent — scrollable dynamic island carousel.
+// CenterContent — center-notch module of the top bar: a scrollable
+// "dynamic island" carousel.
+//
+// Rendered inside the center notch area of DynamicSurface.qml. Its
+// implicitWidth feeds SurfaceShape.centerNotchWidth, so the notch grows
+// to fit whichever carousel item is active.
 //
 // Active item order:
 //   "title"     — always present (default)
 //   "music"     — MPRIS player present
-//   "timer"     — ClockState.timerRunning
-//   "stopwatch" — ClockState.swRunning
+//   "record_setup" — screen-rec pending
+//   "record_active" — screen-rec running
 //
-// CenterNotchMonitor (internal QtObject) watches ClockState and
-// handles urgent transitions:
-//   • timer <= 30s remaining → force-scroll to timer, text blinks red
-//   • stopwatch active → appears in carousel, scrolls if on title
+// Item lifecycle: _rebuildItems() recomputes the list whenever a dependency
+// changes (MPRIS player via MediaService/CavaService, screen-record state
+// via ShellState/ScreenRecService, visualiser pref via PrefsService).
+// The ListView is non-interactive; a WheelHandler on the MouseArea moves
+// _carouselIndex with a 250 ms debounce. Clicking the notch toggles the
+// dashboard — except during record_setup, where it expands the
+// ScreenRecOptionsPopup instead.
 //
 // Cava bars: single Rectangle per bar, anchors.centerIn — grows
 // symmetrically. No center rounding artefact. 5px wide.
@@ -49,6 +57,7 @@ Item {
 	// TopBar.cWidth reads this so the notch always matches what is visible,
 	// even if the user scrolls away from record_active while recording.
 	readonly property int fw: Math.round(Theme.cornerRadius * localScale)
+
 	// ── MPRIS (via MediaService) ─────────────────────────────────────────────
 	readonly property var    player:    MediaService.activePlayer
 	readonly property bool   isPlaying: MediaService.isPlaying
@@ -67,23 +76,17 @@ Item {
 		}
 
 		onExited: function(exitCode, exitStatus) {
-
-			var out = titleOut.text.trim()            
-			// Check for empty, Invalid, or empty JSON object
+			var out = titleOut.text.trim()
 			if (exitCode !== 0 || out === "" || out === "Invalid" || out === "{}") {
 				root.activeTitle = "Desktop"
 				return
 			}
 
 			try {
-				// Parse the JSON natively in Quickshell
 				var data = JSON.parse(out)
 				var title = data.initialTitle || ""
-
 				if (title !== "") {
-					// Capitalize the first letter (e.g., "kitty" -> "Kitty")
-					var finalTitle = title.charAt(0).toUpperCase() + title.slice(1)
-					root.activeTitle = finalTitle
+					root.activeTitle = title.charAt(0).toUpperCase() + title.slice(1)
 				} else {
 					root.activeTitle = "Desktop"
 				}
@@ -93,13 +96,10 @@ Item {
 		}
 	}
 
-	Connections{
+	Connections {
 		target: Hyprland
-		// 3. Your Raw Event Monitor
 		function onRawEvent(event) {
-			// 3. Trigger title fetch on any window/workspace focus change
 			var titleTriggers = ["workspace", "activewindow", "activespecial", "destroyworkspace", "closewindow", "changefloatingmode"]
-
 			if (titleTriggers.includes(event.name)) {
 				_titleProc.running = false
 				_titleProc.running = true
@@ -110,19 +110,17 @@ Item {
 	// ── Dynamic item list ─────────────────────────────────────────────────────
 	property var  _items:         ["title"]
 	property int  _carouselIndex: 0
-    on_CarouselIndexChanged: {
-        CavaService.notchMusicVisible = (_items.indexOf("music") >= 0 && _carouselIndex === _items.indexOf("music"))
-    }
-	readonly property real _itemStride: Math.round(45 * localScale)  // 30px height + 15px spacing
+	on_CarouselIndexChanged: {
+		CavaService.notchMusicVisible = (_items.indexOf("music") >= 0 && _carouselIndex === _items.indexOf("music"))
+	}
+	readonly property real _itemStride: Math.round(45 * localScale)
 
 	function _rebuildItems(autoScrollType) {
 		var currentType = (_items.length > _carouselIndex)
-		? _items[_carouselIndex] : "title"
+			? _items[_carouselIndex] : "title"
 
 		var list = ["title"]
 		if (PrefsService.enableVisualiser && (root.player !== null || CavaService.audioActive)) list.push("music")
-		if (ClockState.timerStarted)                   list.push("timer")
-		if (ClockState.swStarted)                      list.push("stopwatch")
 		if (ShellState.screenRecord && !ScreenRecService.recording) list.push("record_setup")
 		if (ScreenRecService.recording)           list.push("record_active")
 
@@ -134,19 +132,16 @@ Item {
 		if (autoScrollType) {
 			var nIdx = list.indexOf(autoScrollType)
 			if (nIdx >= 0) {
-				// Screen rec always takes priority — scroll regardless of where we are.
+				// Screen rec always takes priority — auto-scroll regardless of current position.
 				// Other items only auto-scroll when coming from "title".
-				var isScreenRec = (autoScrollType === "record_setup" ||
-				autoScrollType === "record_active")
+				var isScreenRec = (autoScrollType === "record_setup" || autoScrollType === "record_active")
 				if (isScreenRec || currentType === "title")
-				idx = nIdx
+					idx = nIdx
 			}
 		}
 
 		root._carouselIndex = idx
 		statusList.contentY = idx * root._itemStride
-
-		// Signal CavaService whether music carousel is visible
 		CavaService.notchMusicVisible = (list.indexOf("music") >= 0 && root._carouselIndex === list.indexOf("music"))
 	}
 
@@ -174,40 +169,13 @@ Item {
 		}
 	}
 
-	// ── State monitor — timer urgency + carousel transitions ─────────────────
-	readonly property bool timerUrgent:
-	ClockState.timerRunning && ClockState.timerLeft <= 30 && ClockState.timerLeft > 0
-
-	Connections {
-		target: ClockState
-
-		function onTimerRunningChanged() {
-			root._rebuildItems(ClockState.timerRunning ? "timer" : null)
-		}
-
-		function onSwStartedChanged() {
-			root._rebuildItems(ClockState.swStarted ? "stopwatch" : null)
-			root._forceScrollTo("stopwatch")
-		}
-
-		function onTimerLeftChanged() {
-			if (ClockState.timerRunning && ClockState.timerLeft === 30 || ClockState.timerRunning && ClockState.timerLeft === 10)
-			root._forceScrollTo("timer")
-		}
-		
-		function onTimerStartedChanged() {
-			root._rebuildItems(ClockState.timerStarted ? "timer" : null)
-			root._forceScrollTo("timer")
-		}
-	}
-
 	Connections {
 		target: ShellState
 		function onScreenRecordChanged() {
 			if (ShellState.screenRecord && !ScreenRecService.recording)
-			root._rebuildItems("record_setup")
+				root._rebuildItems("record_setup")
 			else if (!ShellState.screenRecord)
-			root._rebuildItems(null)
+				root._rebuildItems(null)
 		}
 	}
 
@@ -215,9 +183,9 @@ Item {
 		target: ScreenRecService
 		function onRecordingChanged() {
 			if (ScreenRecService.recording)
-			root._rebuildItems("record_active")
+				root._rebuildItems("record_active")
 			else
-			root._rebuildItems(null)
+				root._rebuildItems(null)
 		}
 	}
 
@@ -247,8 +215,8 @@ Item {
 			anchors.horizontalCenter: parent.horizontalCenter
 			anchors.topMargin: Math.round(-1 * localScale)
 			width: parent.width
-			height: Math.round((Theme.notchHeight + 3) * localScale)
-			
+			height: Math.round((Theme.notchHeightCenter + 3) * localScale)
+
 			onClicked: {
 				if (ShellState.screenRecord && !ScreenRecService.recording) {
 					var pos = root.mapToItem(null, 0, 0)
@@ -271,7 +239,6 @@ Item {
 		WheelHandler {
 			acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
 			onWheel: function(event) {
-				// Block scroll only during setup (not during active recording)
 				if (ShellState.screenRecord && !ScreenRecService.recording) return
 				if (root._scrollBusy) return
 				root._scrollBusy = true
@@ -279,9 +246,9 @@ Item {
 
 				var maxIdx = root._items.length - 1
 				if (event.angleDelta.y < 0)
-				root._carouselIndex = Math.min(maxIdx, root._carouselIndex + 1)
+					root._carouselIndex = Math.min(maxIdx, root._carouselIndex + 1)
 				else
-				root._carouselIndex = Math.max(0, root._carouselIndex - 1)
+					root._carouselIndex = Math.max(0, root._carouselIndex - 1)
 
 				statusList.contentY = root._carouselIndex * root._itemStride
 			}
@@ -427,165 +394,10 @@ Item {
 					}
 				}
 
-				// ── Timer ──────────────────────────────────────────────────────
-				Item {
-					anchors.fill: parent
-					visible:      modelData === "timer"
-
-					Text {
-						anchors {
-							left:           parent.left
-							leftMargin:     root.fw
-							verticalCenter: parent.verticalCenter
-						}
-						text:           "󰔟"
-						font.pixelSize: Math.round(16 * localScale)
-						color:          root.timerUrgent ? "#ff5555" : Theme.active
-						Behavior on color { ColorAnimation { duration: Anim.normal} }
-					}
-
-					Text {
-						id: timerText
-						anchors {
-							left:           parent.left
-							leftMargin:     Math.round(8 * localScale)
-							right:          parent.right
-							rightMargin:    Math.round(8 * localScale)
-							verticalCenter: parent.verticalCenter
-						}
-						text:           ClockState.timerDisplay
-						font.pixelSize: Math.round(15 * localScale)
-						font.weight:    Font.Bold
-						font.family:    "JetBrains Mono"
-						horizontalAlignment: Text.AlignHCenter
-						color:          root.timerUrgent ? "#ff5555" : Theme.text
-						Behavior on color { ColorAnimation { duration: Anim.normal} }
-
-						SequentialAnimation on opacity {
-							id: timerBlink
-							running:  root.timerUrgent
-							loops:    Animation.Infinite
-							NumberAnimation { to: 0.25; duration: Anim.verySlow; easing.type: Anim.inOutSine}
-							NumberAnimation { to: 1.0;  duration: Anim.verySlow; easing.type: Anim.inOutSine}
-						}
-
-						Connections {
-							target: timerBlink
-							function onRunningChanged() {
-								if (!timerBlink.running) timerText.opacity = 1.0
-							}
-						}
-					}
-
-					Row{
-						anchors {
-							right:          parent.right
-							rightMargin:    root.fw
-							verticalCenter: parent.verticalCenter
-						}
-						spacing: root.fw
-
-						Text {
-							anchors.verticalCenter: parent.verticalCenter
-							text:           ClockState.timerRunning ? "󱫟" : "󱫡"
-							font.pixelSize: Math.round(16 * localScale)
-							color:          _timerPauseHov.hovered ? Theme.active : Theme.text
-							HoverHandler { id: _timerPauseHov }
-							MouseArea { 
-								anchors.fill: parent
-								cursorShape: Qt.PointingHandCursor
-								onClicked: ClockState.timerRunning = !ClockState.timerRunning
-							}
-						}
-						Text {
-							anchors.verticalCenter: parent.verticalCenter
-							text:           "󱫥"
-							font.pixelSize: Math.round(16 * localScale)
-							color:          _timerResetHov.hovered ? Theme.active : Theme.text
-							HoverHandler { id: _timerResetHov; cursorShape: Qt.PointingHandCursor }
-							MouseArea { 
-								anchors.fill: parent
-								cursorShape: Qt.PointingHandCursor
-								onClicked: ClockState.requestTimerReset()
-							}
-						}
-					}
-				}
-
-				// ── Stopwatch ──────────────────────────────────────────────────
-				Item {
-					anchors.fill: parent
-					visible:      modelData === "stopwatch"
-
-					Text {
-						anchors {
-							left:           parent.left
-							leftMargin:     root.fw
-							verticalCenter: parent.verticalCenter
-						}
-						text:           ""
-						font.pixelSize: Math.round(16 * localScale)
-						color:          Theme.active
-					}
-
-					Text {
-						anchors {
-							left:           parent.left
-							leftMargin:     Math.round(8 * localScale)
-							right:          parent.right
-							rightMargin:    Math.round(8 * localScale)
-							verticalCenter: parent.verticalCenter
-						}
-						text:           ClockState.swDisplay
-						font.pixelSize: Math.round(15 * localScale)
-						font.weight:    Font.Bold
-						font.family:    "JetBrains Mono"
-						horizontalAlignment: Text.AlignHCenter
-						color:          Theme.text
-					}
-
-					Row{
-						anchors {
-							right:          parent.right
-							rightMargin:    root.fw
-							verticalCenter: parent.verticalCenter
-						}
-						spacing: root.fw
-						
-						Text {
-							anchors.verticalCenter: parent.verticalCenter
-							text:           ClockState.swRunning ? "󱫟" : "󱫡"
-							font.pixelSize: Math.round(16 * localScale)
-							color:          _pauseHov.hovered ? Theme.active : Theme.text
-							HoverHandler { id: _pauseHov }
-							MouseArea { 
-								anchors.fill: parent
-								cursorShape: Qt.PointingHandCursor
-								onClicked: ClockState.swRunning = !ClockState.swRunning
-							}
-						}
-						Text {
-							anchors.verticalCenter: parent.verticalCenter
-							text:           "󱫥"
-							font.pixelSize: Math.round(16 * localScale)
-							color:          _notchResetHov.hovered ? Theme.active : Theme.text
-							HoverHandler { id: _notchResetHov; cursorShape: Qt.PointingHandCursor }
-							MouseArea { 
-								anchors.fill: parent
-								cursorShape: Qt.PointingHandCursor
-								onClicked: ClockState.requestStopwatchReset()
-							}
-						}
-					}
-				}
-
 				ScreenRecordSetupDelegate { anchors.fill: parent; localScale: root.localScale; fw: root.fw; itemType: modelData }
 				ScreenRecordActiveDelegate { anchors.fill: parent; localScale: root.localScale; fw: root.fw; itemType: modelData }
-
-			} // delegate
+			}
 		}
-
-
 
 		HoverHandler {
 			onHoveredChanged: {

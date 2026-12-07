@@ -20,6 +20,12 @@ import QtQuick
 import "../../services"
 import "../../"
 
+// Battery — right-notch wrapper for the battery indicator.
+//
+// Hidden entirely on machines without a battery (ShellState.hasBattery).
+// Delegates all rendering/logic to BatteryStatus; `showPercentage` is bound
+// to PrefsService.alwaysShowBatteryPercentage so users can pin the % readout.
+// (A popup toggle used to live here; it is commented out at the bottom.)
 Item {
     property real localScale: 1.0
     // Set to true to always show percentage beside the icon.

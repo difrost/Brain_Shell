@@ -55,6 +55,10 @@ Item {
                 localScale: root.localScale
             }
 
+            ModuleHeightControls {
+                localScale: root.localScale
+            }
+
             PopupBehaviorControls {
                 localScale: root.localScale
             }

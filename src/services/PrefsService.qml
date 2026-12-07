@@ -28,7 +28,6 @@ QtObject {
     signal loaded()
     property bool _loaded: false
 
-    property string customAvatarPath: ""
     property bool bootFocusMode: false
     property bool focusModeHoverExpand: true
     property string defaultDashboardTab: "Home"
@@ -61,6 +60,20 @@ QtObject {
     property bool barEnabled: true
     property int borderWidth: 6
     property int cornerRadius: 17
+
+    // Per-module notch heights (px) — clamped to 24–50
+    property int nhLeft: 40
+    property int nhCenter: 40
+    property int nhRight: 40
+    property int notchHeightLeft: nhLeft
+    property int notchHeightCenter: nhCenter
+    property int notchHeightRight: nhRight
+    onNhLeftChanged: { var v = Math.max(24, Math.min(50, nhLeft)); if (v !== nhLeft) nhLeft = v; if (root._loaded) root.saveConfig() }
+    onNhCenterChanged: { var v = Math.max(24, Math.min(50, nhCenter)); if (v !== nhCenter) nhCenter = v; if (root._loaded) root.saveConfig() }
+    onNhRightChanged: { var v = Math.max(24, Math.min(50, nhRight)); if (v !== nhRight) nhRight = v; if (root._loaded) root.saveConfig() }
+    onNotchHeightLeftChanged: { nhLeft = notchHeightLeft; if (root._loaded) root.saveConfig() }
+    onNotchHeightCenterChanged: { nhCenter = notchHeightCenter; if (root._loaded) root.saveConfig() }
+    onNotchHeightRightChanged: { nhRight = notchHeightRight; if (root._loaded) root.saveConfig() }
 
     // Popup Behavior
     property bool globalHoverMode: true
@@ -119,7 +132,6 @@ QtObject {
         }
         try {
             var o = JSON.parse(raw)
-            if (o.customAvatarPath !== undefined) root.customAvatarPath = o.customAvatarPath
             if (o.bootFocusMode !== undefined) root.bootFocusMode = o.bootFocusMode
             if (o.focusModeHoverExpand !== undefined) root.focusModeHoverExpand = o.focusModeHoverExpand
             if (o.defaultDashboardTab !== undefined) root.defaultDashboardTab = o.defaultDashboardTab
@@ -144,6 +156,9 @@ QtObject {
             if (o.barEnabled !== undefined) root.barEnabled = o.barEnabled
             if (o.borderWidth !== undefined) root.borderWidth = o.borderWidth
             if (o.cornerRadius !== undefined) root.cornerRadius = o.cornerRadius
+            if (o.notchHeightLeft !== undefined) root.nhLeft = o.notchHeightLeft
+            if (o.notchHeightCenter !== undefined) root.nhCenter = o.notchHeightCenter
+            if (o.notchHeightRight !== undefined) root.nhRight = o.notchHeightRight
 
             if (o.globalHoverMode !== undefined) root.globalHoverMode = o.globalHoverMode
             if (o.hoverDashboard !== undefined) root.hoverDashboard = o.hoverDashboard
@@ -179,7 +194,6 @@ QtObject {
                 root.loaded()
     }
 
-        onCustomAvatarPathChanged: if (_loaded) saveConfig()
     onBootFocusModeChanged: if (_loaded) saveConfig()
     onFocusModeHoverExpandChanged: if (_loaded) saveConfig()
     onDefaultDashboardTabChanged: if (_loaded) saveConfig()
@@ -230,7 +244,6 @@ QtObject {
     function saveConfig() {
         var path = ShellState.userDataDir + "/shell_prefs.json"
         var data = JSON.stringify({
-            customAvatarPath: root.customAvatarPath,
             bootFocusMode: root.bootFocusMode,
             focusModeHoverExpand: root.focusModeHoverExpand,
             defaultDashboardTab: root.defaultDashboardTab,
@@ -253,6 +266,9 @@ QtObject {
             barEnabled: root.barEnabled,
             borderWidth: root.borderWidth,
             cornerRadius: root.cornerRadius,
+            notchHeightLeft: root.notchHeightLeft,
+            notchHeightCenter: root.notchHeightCenter,
+            notchHeightRight: root.notchHeightRight,
             globalHoverMode: root.globalHoverMode,
             hoverDashboard: root.hoverDashboard,
             hoverNetwork: root.hoverNetwork,

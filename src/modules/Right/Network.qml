@@ -22,6 +22,22 @@ import Quickshell.Io
 import "../../services"
 import "../../"
 
+// Network — connectivity status cluster in the right notch.
+//
+// Shows up to four Nerd Font icons in a Row; each is only visible when its
+// feature is relevant (VPN shield while VPN active/connecting, BT icon
+// while powered, hotspot icon while sharing):
+//   wifi icon    — signal strength / ethernet / connectivity state, color
+//                  shifts on limited connectivity or errors
+//   vpn icon     — blinks while ShellState.vpnConnecting, toggles VPN via
+//                  IpcManager.vpnToggle
+//   bt icon      — connected vs idle, toggles Bluetooth via IpcManager
+//   hotspot icon — toggles Wi-Fi hotspot via IpcManager
+//
+// Clicking any icon opens the matching tab of the NetworkPopup (wifi / vpn /
+// bluetooth / hotspot) — hover preselects the tab when the popup is pinned
+// closed. All toggles go through IpcManager IPC commands, not direct calls.
+// Live data comes from the NetworkService singleton.
 Item {
     id: root
 

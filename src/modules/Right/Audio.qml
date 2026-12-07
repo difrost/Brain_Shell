@@ -21,6 +21,15 @@ import "../../components"
 import Quickshell.Services.Pipewire
 import "../../"
 
+// Audio — volume status module in the right notch.
+//
+// Reads the default PipeWire audio sink via Quickshell's Pipewire service
+// (PwObjectTracker keeps the sink object alive/updated). Displays a
+// volume-level Nerd Font glyph and, on hover or when
+// PrefsService.alwaysShowVolumePercentage is set, the percentage.
+//
+// Click  → toggles the AudioPopup surface (SurfaceState "rightCenter"/"audio")
+// Right-click → mute/unmute the sink directly.
 Item {
     id: root
 

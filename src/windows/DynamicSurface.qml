@@ -83,7 +83,7 @@ PanelWindow {
         Region { item: clickShield.isActive ? clickShield : null }
         
         // Top and Bottom frame borders
-        Region { x: 0; y: 0; width: root.width; height: Math.max(1, surfaceShape.frameThickness) }
+        Region { x: 0; y: 0; width: root.width; height: Math.max(1, Theme.maxNotchHeight) }
         Region { x: 0; y: root.height - Math.max(1, surfaceShape.frameThickness); width: root.width; height: Math.max(1, surfaceShape.frameThickness) }
         
         // Left and Right frame borders
@@ -131,7 +131,7 @@ PanelWindow {
         id: fmLeftTrigger
         anchors { left: parent.left; top: parent.top; leftMargin: Math.round(Theme.borderWidth * root.localScale) }
         width: Math.max(Math.round(Theme.lNotchMinWidth * localScale), Math.min(Math.round(Theme.lNotchMaxWidth * localScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
-        height: Math.round(Theme.notchHeight * root.localScale)
+        height: Math.round(Theme.notchHeightLeft * root.localScale)
         visible: ShellState.focusMode
         z: -1
         HoverHandler { id: fmLeftHov }
@@ -140,7 +140,7 @@ PanelWindow {
         id: fmCenterTrigger
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
         width: Math.max(Math.round(Theme.cNotchMinWidth * localScale), Math.min(Math.round(Theme.cNotchMaxWidth * localScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
-        height: Math.round(Theme.notchHeight * root.localScale)
+        height: Math.round(Theme.notchHeightCenter * root.localScale)
         visible: ShellState.focusMode
         z: -1
         HoverHandler { id: fmCenterHov; onHoveredChanged: Popups.dashboardTriggerHovered = hovered }
@@ -156,7 +156,7 @@ PanelWindow {
         id: fmRightTrigger
         anchors { right: parent.right; top: parent.top; rightMargin: Math.round(Theme.borderWidth * root.localScale) }
         width: Math.max(Math.round(Theme.rNotchMinWidth * localScale), Math.min(Math.round(Theme.rNotchMaxWidth * localScale), rightContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
-        height: Math.round(Theme.notchHeight * root.localScale)
+        height: Math.round(Theme.notchHeightRight * root.localScale)
         visible: ShellState.focusMode
         z: -1
         HoverHandler { id: fmRightHov }
@@ -211,14 +211,14 @@ PanelWindow {
         }
         
         leftNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? 0.001 : Math.max(Math.round(Theme.lNotchMinWidth * localScale), Math.min(Math.round(Theme.lNotchMaxWidth * localScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
-        leftNotchHeight: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? surfaceShape.innerRadius : Math.round(Theme.notchHeight * root.localScale)
+        leftNotchHeight: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? surfaceShape.innerRadius : Math.round(Theme.notchHeightLeft * root.localScale)
         centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !SurfaceState.isTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (SurfaceState.isTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * localScale), Math.min(Math.round(Theme.cNotchMaxWidth * localScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale))))
         centerNotchHeight: {
             if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !SurfaceState.isTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) return 0.001;
             if (SurfaceState.isTopExpanded) return Math.round(Theme.dashboardHeight * root.localScale);
-            if (Popups.miniPlayerOpen) return Math.round(Theme.notchHeight * root.localScale) + miniPlayerView.height + Math.round(16 * root.localScale);
-            if (ShellState.screenRecord && !ScreenRecService.recording && ScreenRecService.optionsExpanded) return Math.round(Theme.notchHeight * root.localScale) + screenRecOptionsPopupView.height + Math.round(16 * root.localScale);
-            return Math.round(Theme.notchHeight * root.localScale);
+            if (Popups.miniPlayerOpen) return Math.round(Theme.notchHeightCenter * root.localScale) + miniPlayerView.height + Math.round(16 * root.localScale);
+            if (ShellState.screenRecord && !ScreenRecService.recording && ScreenRecService.optionsExpanded) return Math.round(Theme.notchHeightCenter * root.localScale) + screenRecOptionsPopupView.height + Math.round(16 * root.localScale);
+            return Math.round(Theme.notchHeightCenter * root.localScale);
         }
         rightNotchWidth: {
             if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !SurfaceState.isRightExpanded && !Popups.notificationToastOpen) return 0.001;
@@ -234,7 +234,7 @@ PanelWindow {
             if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !SurfaceState.isRightExpanded && !Popups.notificationToastOpen) return surfaceShape.innerRadius;
             if (!SurfaceState.isRightExpanded) {
                 if (Popups.notificationToastOpen) return notificationToastView.targetHeight;
-                return Math.round(Theme.notchHeight * root.localScale);
+                return Math.round(Theme.notchHeightRight * root.localScale);
             }
             if (SurfaceState.activeContent === "network") return Math.round(648 * root.localScale);
             if (SurfaceState.activeContent === "notifications") return notifsPopupView.targetHeight;
@@ -263,7 +263,7 @@ PanelWindow {
         Item {
             id: leftNotchHead
             width: parent.width
-            height: Math.round(Theme.notchHeight * root.localScale)
+            height: Math.round(Theme.notchHeightLeft * root.localScale)
             anchors.top: parent.top
             
             LeftContent {
@@ -290,7 +290,7 @@ PanelWindow {
         Item {
             id: centerNotchHead
             width: parent.width
-            height: Math.round(Theme.notchHeight * root.localScale)
+            height: Math.round(Theme.notchHeightCenter * root.localScale)
             anchors.top: parent.top
             
             CenterContent {
@@ -317,14 +317,14 @@ PanelWindow {
         id: screenRecOptionsPopupView
         localScale: root.localScale
         x: ScreenRecService.popupTargetX + (ScreenRecService.popupTargetWidth / 2) - (width / 2) - parent.x
-        y: Math.round(8 * root.localScale) + Math.round(Theme.notchHeight * root.localScale)
+        y: Math.round(8 * root.localScale) + Math.round(Theme.notchHeightCenter * root.localScale)
         z: 999
     }
     MiniPlayer {
         id: miniPlayerView
         localScale: root.localScale
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(8 * root.localScale) + Math.round(Theme.notchHeight * root.localScale)
+        y: Math.round(8 * root.localScale) + Math.round(Theme.notchHeightCenter * root.localScale)
         z: 998
     }
     }
@@ -347,7 +347,7 @@ PanelWindow {
         Item {
             id: rightNotchHead
             width: parent.width
-            height: Math.round(Theme.notchHeight * root.localScale)
+            height: Math.round(Theme.notchHeightRight * root.localScale)
             anchors.top: parent.top
             
             RightContent {

@@ -20,11 +20,35 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import "../../"
+import "../../services"
 
+// Workspaces — workspace icon capsule in the left notch.
+//
+// Renders one slot per workspace via WorkspaceService grouped paging
+// (groupSize consecutive ids, group follows the focused workspace —
+// ported from end-4/dots-hyprland's WorkspaceModel). Each slot shows the
+// app icon of the workspace's biggest window (end-4's "icon-based
+// workspace content" design); the icon IS the indicator — no dot.
+//
+// Slot state (iconSrc empty → falls back to a plain colored dot):
+//   active   → focused workspace (elongated pill behind the icon)
+//   urgent   → pulsing animation + urgent-colored pill
+//   occupied → icon shown; empty → dimmed dot
+//
+// Interactions:
+//   click dot        → dispatchWorkspace(id)
+//   mouse wheel      → cycle through *occupied* workspaces only
+//   scratchpad open  → dots fade out, overlay covers capsule; clicking the
+//                      overlay toggles the special workspace ("magic")
+//
+// dispatchWorkspace() abstracts over Hyprland config styles: Lua-based
+// configs (hyprland.lua / `hl.dsp.*`) vs classic hyprctl dispatchers.
 Rectangle {
     id: root
     
     property real localScale: 1.0
+    // Slot footprint shared by icons and fallback dots.
+    readonly property int iconSlot: Math.round(16 * localScale)
     // ── Config Provider ────────────────────────────────────────────────
     property string configProvider: ShellState.configProvider
     
@@ -52,7 +76,7 @@ Rectangle {
 
     // Auto-size
     width: workspaceRow.width + Math.round(Theme.wsPadding * 2 * localScale)
-    height: Math.round(Theme.wsDotSize * localScale) + Math.round(Theme.wsPadding * 2 * localScale)
+    height: iconSlot + Math.round(Theme.wsPadding * 2 * localScale)
 
     // --- 2. LOGIC: Raw Event Listener ---
     property bool isScratchpad: false
@@ -129,29 +153,55 @@ Rectangle {
         Behavior on scale   { NumberAnimation { duration: Anim.normal} }
 
         Repeater {
-            model: 10 
-            delegate: Rectangle {
+            model: WorkspaceService.groupSize
+            delegate: Item {
                 id: dot
-                
-                property var ws: Hyprland.workspaces.values.find(w => w.id === index + 1)
-                property bool isActive: Hyprland.focusedWorkspace?.id === (index + 1)
+
+                // Paged workspace id — remaps automatically when the
+                // focused workspace crosses a group boundary.
+                property int wsId: WorkspaceService.wsIdAt(index)
+                property var ws: Hyprland.workspaces.values.find(w => w.id === wsId)
+                property bool isActive: Hyprland.focusedWorkspace?.id === wsId
                 property bool isOccupied: ws !== undefined
                 property bool isUrgent:   ws !== undefined && ws.urgent
+                property string iconSrc: WorkspaceService.appIconForWorkspace(wsId)
+                readonly property bool hasIcon: iconSrc !== "" && isOccupied
 
+                // Icon and fallback dot share this footprint; the active
+                // workspace keeps the elongated pill width.
+                width:  isActive ? Math.round(Theme.wsActiveWidth * localScale) : root.iconSlot
+                height: root.iconSlot
 
-                height: Math.round(Theme.wsDotSize * localScale)
-                radius: height / 2
-                width: isActive ? Math.round(Theme.wsActiveWidth * localScale) : Math.round(Theme.wsDotSize * localScale)
-                
-                color: {
-                    if (isActive)   return Theme.wsActive
-                    if (isUrgent)   return Theme.wsUrgent
-                    if (isOccupied) return Theme.wsOccupied
-                    return Theme.wsEmpty
+                // --- State pill (also the fallback dot when no icon) ---
+                Rectangle {
+                    anchors.centerIn: parent
+                    width:  parent.width
+                    height: parent.height
+                    radius: height / 2
+                    color: {
+                        if (dot.isActive)                          return Theme.wsActive
+                        if (dot.isUrgent)                          return Theme.wsUrgent
+                        if (!dot.hasIcon && dot.isOccupied)        return Theme.wsOccupied
+                        if (!dot.hasIcon)                          return Theme.wsEmpty
+                        return "transparent"   // bare icon, no highlight
+                    }
+                    visible: dot.isActive || dot.isUrgent || !dot.hasIcon
+
+                    Behavior on color { ColorAnimation { duration: Anim.normal} }
+                    Behavior on width { NumberAnimation { duration: Anim.normal; easing.type: Anim.outBack; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
                 }
 
-                Behavior on width { NumberAnimation { duration: Anim.normal; easing.type: Anim.outBack; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
-                Behavior on color { ColorAnimation { duration: Anim.normal} }
+                // --- App icon (biggest window on this workspace) ---
+                Image {
+                    anchors.centerIn: parent
+                    width:  root.iconSlot
+                    height: root.iconSlot
+                    source: dot.iconSrc
+                    visible: dot.hasIcon
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    asynchronous: true
+                }
 
                 // --- Urgent pulse ---
                 SequentialAnimation {
@@ -176,13 +226,13 @@ Rectangle {
 
                 // Reset scale when no longer urgent
                 onIsUrgentChanged: {
-                    if (!isUrgent) scale = 1.0
+                    if (!dot.isUrgent) dot.scale = 1.0
                 }
 
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.dispatchWorkspace(index + 1)
+                    onClicked: root.dispatchWorkspace(dot.wsId)
                 }
             }
         }

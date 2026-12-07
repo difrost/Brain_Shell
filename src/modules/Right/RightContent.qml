@@ -20,6 +20,20 @@ import QtQuick
 import "../../components"
 import "../../"
 
+// RightContent — right-notch content row of the top bar.
+//
+// Rendered inside the right notch area of DynamicSurface.qml. Hosts the
+// status/tray widgets in left-to-right order:
+//   Network      — wifi/VPN/bluetooth/hotspot status icons + toggles
+//   Audio        — PipeWire volume icon + mute
+//   Battery      — UPower battery icon (only when a battery exists)
+//   Clock        — time display
+//   SysTray      — StatusNotifierItem icons with overflow carousel
+//   Notifications— DND/notification bell, opens notifications popup
+//
+// When SurfaceState.isRightExpanded is true (network/notifications popup
+// open) the whole row fades out and slides slightly off-notch; the notch
+// itself expands into the popup surface driven by SurfaceShape.
 Item {
     id: root
     property real localScale: 1.0

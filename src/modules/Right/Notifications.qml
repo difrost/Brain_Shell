@@ -21,6 +21,15 @@ import "../../components"
 import "../../"
 import "../../services/"
 
+// Notifications — right-notch bell button.
+//
+// Icon reflects notification state: muted (DND) → bell-off glyph, unread
+// notifications → filled bell, otherwise → outline bell. Count comes from
+// the NotificationService singleton; DND state from ShellState.dnd.
+//
+// Click toggles the NotificationsPopup surface ("right"/"notifications")
+// and pins it; hover feeds Popups.notificationsTriggerHovered so the notch
+// can react to the pointer.
 IconBtn {
     text: ShellState.dnd
           ? "󰂛"
