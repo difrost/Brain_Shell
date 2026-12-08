@@ -36,6 +36,13 @@ PanelWindow {
     // With popupScreenMode "focused" only the screen that owns the active
     // popup expands, shows it and grabs the keyboard; other screens behave as
     // if nothing is open. In "all" mode every screen mirrors it.
+    // ── Per-notch content scale ───────────────────────────────────────────────
+    // Notch contents (icons, text, spacing, padding, min/max widths) scale with
+    // the notch height; Theme.notchReferenceHeight (32 px) is the unchanged size.
+    readonly property real leftScale:   localScale * Theme.notchHeightLeft   / Theme.notchReferenceHeight
+    readonly property real centerScale: localScale * Theme.notchHeightCenter / Theme.notchReferenceHeight
+    readonly property real rightScale:  localScale * Theme.notchHeightRight  / Theme.notchReferenceHeight
+
     readonly property bool   ownsPopup:              SurfaceState.ownedBy(screen ? screen.name : "")
     readonly property string sActiveSurface:         ownsPopup ? SurfaceState.activeSurface : "none"
     readonly property string sActiveContent:         ownsPopup ? SurfaceState.activeContent : "none"
@@ -147,7 +154,7 @@ PanelWindow {
     Item {
         id: fmLeftTrigger
         anchors { left: parent.left; top: parent.top; leftMargin: Math.round(Theme.borderWidth * root.localScale) }
-        width: Math.max(Math.round(Theme.lNotchMinWidth * localScale), Math.min(Math.round(Theme.lNotchMaxWidth * localScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
+        width: Math.max(Math.round(Theme.lNotchMinWidth * root.leftScale), Math.min(Math.round(Theme.lNotchMaxWidth * root.leftScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.leftScale)))
         height: Math.round(Theme.notchHeightLeft * root.localScale)
         visible: ShellState.focusMode
         z: -1
@@ -156,7 +163,7 @@ PanelWindow {
     Item {
         id: fmCenterTrigger
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
-        width: Math.max(Math.round(Theme.cNotchMinWidth * localScale), Math.min(Math.round(Theme.cNotchMaxWidth * localScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
+        width: Math.max(Math.round(Theme.cNotchMinWidth * root.centerScale), Math.min(Math.round(Theme.cNotchMaxWidth * root.centerScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.centerScale)))
         height: Math.round(Theme.notchHeightCenter * root.localScale)
         visible: ShellState.focusMode
         z: -1
@@ -168,7 +175,7 @@ PanelWindow {
     Item {
         id: fmRightTrigger
         anchors { right: parent.right; top: parent.top; rightMargin: Math.round(Theme.borderWidth * root.localScale) }
-        width: Math.max(Math.round(Theme.rNotchMinWidth * localScale), Math.min(Math.round(Theme.rNotchMaxWidth * localScale), rightContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
+        width: Math.max(Math.round(Theme.rNotchMinWidth * root.rightScale), Math.min(Math.round(Theme.rNotchMaxWidth * root.rightScale), rightContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.rightScale)))
         height: Math.round(Theme.notchHeightRight * root.localScale)
         visible: ShellState.focusMode
         z: -1
@@ -223,9 +230,9 @@ PanelWindow {
             return Math.round(Theme.popupMaxHeight * root.localScale);
         }
         
-        leftNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? 0.001 : Math.max(Math.round(Theme.lNotchMinWidth * localScale), Math.min(Math.round(Theme.lNotchMaxWidth * localScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
+        leftNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? 0.001 : Math.max(Math.round(Theme.lNotchMinWidth * root.leftScale), Math.min(Math.round(Theme.lNotchMaxWidth * root.leftScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.leftScale)))
         leftNotchHeight: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? surfaceShape.innerRadius : Math.round(Theme.notchHeightLeft * root.localScale)
-        centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (root.sIsTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * localScale), Math.min(Math.round(Theme.cNotchMaxWidth * localScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale))))
+        centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (root.sIsTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * root.centerScale), Math.min(Math.round(Theme.cNotchMaxWidth * root.centerScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.centerScale))))
         centerNotchHeight: {
             if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) return 0.001;
             if (root.sIsTopExpanded) return Math.round(Theme.dashboardHeight * root.localScale);
@@ -237,7 +244,7 @@ PanelWindow {
             if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !root.sIsRightExpanded && !Popups.notificationToastOpen) return 0.001;
             if (!root.sIsRightExpanded) {
                 if (Popups.notificationToastOpen) return notificationToastView.toastWidth + Math.round(Theme.cornerRadius * root.localScale);
-                return Math.max(Math.round(Theme.rNotchMinWidth * localScale), Math.min(Math.round(Theme.rNotchMaxWidth * localScale), rightContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)));
+                return Math.max(Math.round(Theme.rNotchMinWidth * root.rightScale), Math.min(Math.round(Theme.rNotchMaxWidth * root.rightScale), rightContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.rightScale)));
             }
             if (root.sActiveContent === "network") return Math.round(Theme.networkPopupWidth * root.localScale) + Math.round(Theme.cornerRadius * root.localScale);
             if (root.sActiveContent === "notifications") return (notifsPopupLoader.item ? notifsPopupLoader.item.popupWidth : 0) + Math.round(Theme.cornerRadius * root.localScale);
@@ -280,7 +287,7 @@ PanelWindow {
             anchors.top: parent.top
             
             LeftContent {
-                localScale: root.localScale
+                localScale: root.leftScale
                 id: leftContent
                 anchors.centerIn: parent
             }
@@ -308,7 +315,7 @@ PanelWindow {
             anchors.top: parent.top
             
             CenterContent {
-                localScale: root.localScale
+                localScale: root.centerScale
                 id: centerContent
                 anchors.centerIn: parent
             }
@@ -366,12 +373,12 @@ PanelWindow {
             anchors.top: parent.top
             
             RightContent {
-                localScale: root.localScale
+                localScale: root.rightScale
                 expanded: root.sIsRightExpanded
                 id: rightContent
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.rightMargin: Math.round(Theme.notchPadding * root.localScale)
+                anchors.rightMargin: Math.round(Theme.notchPadding * root.rightScale)
             }
         }
 

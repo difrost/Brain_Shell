@@ -63,9 +63,9 @@ QtObject {
     property int cornerRadius: 17
 
     // Per-module notch heights (px) — clamped to 24–50
-    property int nhLeft: 40
-    property int nhCenter: 40
-    property int nhRight: 40
+    property int nhLeft: 32
+    property int nhCenter: 32
+    property int nhRight: 32
     property int notchHeightLeft: nhLeft
     property int notchHeightCenter: nhCenter
     property int notchHeightRight: nhRight

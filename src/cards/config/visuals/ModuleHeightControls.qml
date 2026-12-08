@@ -39,7 +39,7 @@ Item {
             text: "Left Module"
             description: "Height of the left notch (contains Control Panel, Workspaces, Layout)."
             from: 24; to: 50; stepSize: 4; value: PrefsService.nhLeft
-            defaultValue: 40
+            defaultValue: 32
             onValueChanged: { if (value !== PrefsService.nhLeft) { PrefsService.nhLeft = value } }
             valueSuffix: "px"
         }
@@ -51,7 +51,7 @@ Item {
             text: "Center Module"
             description: "Height of the center notch (contains title bar, media visualiser, screen-rec controls)."
             from: 24; to: 50; stepSize: 4; value: PrefsService.nhCenter
-            defaultValue: 40
+            defaultValue: 32
             onValueChanged: { if (value !== PrefsService.nhCenter) { PrefsService.nhCenter = value } }
             valueSuffix: "px"
         }
@@ -63,7 +63,7 @@ Item {
             text: "Right Module"
             description: "Height of the right notch (contains Network, Audio, Battery, Clock, SysTray, Notifications)."
             from: 24; to: 50; stepSize: 4; value: PrefsService.nhRight
-            defaultValue: 40
+            defaultValue: 32
             onValueChanged: { if (value !== PrefsService.nhRight) { PrefsService.nhRight = value } }
             valueSuffix: "px"
         }

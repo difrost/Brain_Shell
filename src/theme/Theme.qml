@@ -54,6 +54,8 @@ QtObject {
     property int borderWidth:   Metrics.borderWidth
     property int cornerRadius:  Metrics.cornerRadius
     property int notchHeight:   Metrics.notchHeight
+    // Notch height at which notch contents render at their base size (scale 1.0).
+    readonly property int notchReferenceHeight: Metrics.notchHeight
     property int notchHeightLeft:   PrefsService.notchHeightLeft
     property int notchHeightCenter: PrefsService.notchHeightCenter
     property int notchHeightRight:  PrefsService.notchHeightRight

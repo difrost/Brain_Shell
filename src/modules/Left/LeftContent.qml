@@ -29,7 +29,8 @@ import "../../"
 //   Workspaces     — numbered workspace dots + scratchpad overlay
 //   LayoutDisplayer— active tiling-layout indicator/cycler
 //
-// All children share `localScale` (screen-height-derived UI scale) and are
+// All children share `localScale` (screen scale x notch height / reference
+// height, set by DynamicSurface) and are
 // vertically centered; horizontal positioning is handled by the parent
 // notch area, so this Row must NOT center itself (see note below).
 Row {

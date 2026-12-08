@@ -215,7 +215,8 @@ Item {
 			anchors.horizontalCenter: parent.horizontalCenter
 			anchors.topMargin: Math.round(-1 * localScale)
 			width: parent.width
-			height: Math.round((Theme.notchHeightCenter + 3) * localScale)
+			// localScale here already includes the notch height (per-notch scale).
+			height: Math.round((Theme.notchReferenceHeight + 3) * localScale)
 
 			onClicked: {
 				if (ShellState.screenRecord && !ScreenRecService.recording) {
