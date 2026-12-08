@@ -229,7 +229,12 @@ QtObject {
     onOverrideSubtextChanged: if (_loaded) saveConfig()
     onOverrideIconChanged: if (_loaded) saveConfig()
 
-    function saveConfig() {
+    // Called from many change handlers . Buld the JSON after the current
+    // change has propagated (deliver bindings sucha as notchHeight* may not be
+    // re-evaluated yet inside a handler); Qt.callLater alsp coalesces bursts.
+    function saveConfig() { Qt.callLater(root._writeConfig) }
+
+    function _writeConfig() {
         var data = JSON.stringify({
             bootFocusMode: root.bootFocusMode,
             focusModeHoverExpand: root.focusModeHoverExpand,
@@ -253,9 +258,9 @@ QtObject {
             barEnabled: root.barEnabled,
             borderWidth: root.borderWidth,
             cornerRadius: root.cornerRadius,
-            notchHeightLeft: root.notchHeightLeft,
-            notchHeightCenter: root.notchHeightCenter,
-            notchHeightRight: root.notchHeightRight,
+            notchHeightLeft: root.nhLeft,
+            notchHeightCenter: root.nhCenter,
+            notchHeightRight: root.nhRight,
             globalHoverMode: root.globalHoverMode,
             hoverDashboard: root.hoverDashboard,
             hoverNetwork: root.hoverNetwork,
