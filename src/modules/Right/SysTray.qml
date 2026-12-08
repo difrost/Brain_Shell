@@ -173,10 +173,25 @@ RowLayout {
             }
             
             Image {
+                id: trayIcon
                 width: Math.round(16 * localScale)
                 height: Math.round(16 * localScale)
                 anchors.centerIn: parent
-                source: modelData.icon
+                // modelData.icon is "" when the item exposes neither IconName nor IconPixmap;
+                // a name missing from the theme fails to load.
+                // Both fall back to a generic application icon.
+                readonly property string fallbackIcon:
+                    QuickShell.iconPath("application-x-executable", true) || QuickShell.iconPath("image-missing")
+                property bool failed: false
+                source: (!failed && modelData.icon && modelData.icon !== "") ? modelData.icon : fallbackIcon
+                onStatusChanged: if (status === Image.Error && source !== fallbackIcon) failed = true
+                Connections {
+                    target: modelData
+                    ignoreUnknownSignals: true
+                    function onIconChanged() { tryIcon.failed = false }
+                }
+                sourceSize.width: width
+                sourceSize.height: height
                 smooth: true
             }
 
