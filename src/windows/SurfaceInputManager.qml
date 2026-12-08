@@ -27,6 +27,9 @@ Item {
     id: inputManager
 
     required property real localScale
+    // Whether this screen shows the active popup (popupScreenMode). Only the
+    // owning screen may close it on hover-leave.
+    property bool owns: true
     required property QtObject surfaceShape
     required property Item clickShield
     required property bool screenRecord
@@ -43,18 +46,12 @@ Item {
     focus: SurfaceState.activeSurface !== "none" || (screenRecord && !screenRecording)
 
     // --- INPUT & EVENT SHIELDING ---
-    readonly property bool hasActiveTextInput: parent && parent.activeFocusItem !== null && parent.activeFocusItem !== undefined && typeof parent.activeFocusItem.cursorPosition === "number"
+    // Items have no activeFocusItem; the attached Window property does.
+    readonly property bool hasActiveTextInput: Window.activeFocusItem !== null && Window.activeFocusItem !== undefined && typeof Window.activeFocusItem.cursorPosition === "number"
     readonly property bool isInputActive: Popups.isInputActive || hasActiveTextInput
 
     function pinActiveSurface() {
-        if (SurfaceState.activeContent === "dashboard") Popups.dashboardPinned = true;
-        else if (SurfaceState.activeContent === "wallpaper") Popups.wallpaperPinned = true;
-        else if (SurfaceState.activeContent === "network") Popups.networkPinned = true;
-        else if (SurfaceState.activeContent === "archMenu") Popups.archMenuPinned = true;
-        else if (SurfaceState.activeContent === "clipboard") Popups.clipboardPinned = true;
-        else if (SurfaceState.activeContent === "audio") Popups.audioPinned = true;
-        else if (SurfaceState.activeContent === "quick") Popups.quickPinned = true;
-        else if (SurfaceState.activeContent === "notifications") Popups.notificationsPinned = true;
+        Popups.setPinned(SurfaceState.activeContent, true)
     }
 
     onIsInputActiveChanged: {
@@ -64,7 +61,7 @@ Item {
     }
 
     // --- GLOBAL HOVER MANAGER ---
-    property bool _anyTriggerHovered: Popups.dashboardTriggerHovered || Popups.archMenuTriggerHovered || Popups.audioTriggerHovered || Popups.networkTriggerHovered || Popups.notificationsTriggerHovered || Popups.wallpaperTriggerHovered || Popups.quickTriggerHovered || Popups.clipboardTriggerHovered
+    property bool _anyTriggerHovered: Popups.anyTriggerHovered
     
     property bool _activeSurfaceHovered: {
         if (SurfaceState.activeSurface === "top") return isTopHovered;
@@ -82,7 +79,7 @@ Item {
             hoverOpenTimer.restart()
         } else {
             hoverOpenTimer.stop()
-            if (!_activeSurfaceHovered) hoverCloseTimer.restart()
+            if (!_activeSurfaceHovered && inputManager.owns) hoverCloseTimer.restart()
         }
     }
 
@@ -100,14 +97,8 @@ Item {
         onTriggered: {
             if (inputManager.isInputActive) return;
             if (Date.now() - SurfaceState.lastCloseTime < 400) return;
-            if (Popups.dashboardTriggerHovered && Popups.dashboardAllowHover) { Popups.closeAll(); SurfaceState.open("top", "dashboard") }
-            else if (Popups.archMenuTriggerHovered && Popups.archMenuAllowHover) { Popups.closeAll(); SurfaceState.open("leftCenter", "archMenu") }
-            else if (Popups.audioTriggerHovered && Popups.audioAllowHover) { Popups.closeAll(); SurfaceState.open("rightCenter", "audio") }
-            else if (Popups.networkTriggerHovered && Popups.networkAllowHover) { Popups.closeAll(); SurfaceState.open("right", "network") } 
-            else if (Popups.notificationsTriggerHovered && Popups.notificationsAllowHover) { Popups.closeAll(); SurfaceState.open("right", "notifications") }
-            else if (Popups.wallpaperTriggerHovered && Popups.wallpaperAllowHover) { Popups.closeAll(); SurfaceState.open("bottomCenter", "wallpaper") }
-            else if (Popups.quickTriggerHovered && Popups.quickAllowHover) { Popups.closeAll(); SurfaceState.open("rightCenter", "quick") }
-            else if (Popups.clipboardTriggerHovered && Popups.clipboardAllowHover) { Popups.closeAll(); SurfaceState.open("bottomRight", "clipboard") }
+            var target = Popups.hoverTarget()
+            if (target !== "") { Popups.closeAll(); SurfaceState.open(Popups.registry[target].surface, target) }
         }
     }
 
@@ -115,16 +106,9 @@ Item {
         id: hoverCloseTimer
         interval: Popups.hoverCloseDelay
         onTriggered: {
-            if (inputManager.isInputActive) return;
+            if (inputManager.isInputActive || !inputManager.owns) return;
             if (!_anyTriggerHovered && !_activeSurfaceHovered && !Popups.colorPickerActive) {
-                if (SurfaceState.activeContent === "dashboard" && Popups.dashboardPinned) return;
-                if (SurfaceState.activeContent === "archMenu" && Popups.archMenuPinned) return;
-                if (SurfaceState.activeContent === "audio" && Popups.audioPinned) return;
-                if (SurfaceState.activeContent === "network" && Popups.networkPinned) return;
-                if (SurfaceState.activeContent === "notifications" && Popups.notificationsPinned) return;
-                if (SurfaceState.activeContent === "wallpaper" && Popups.wallpaperPinned) return;
-                if (SurfaceState.activeContent === "quick" && Popups.quickPinned) return;
-                if (SurfaceState.activeContent === "clipboard" && Popups.clipboardPinned) return;
+                if (Popups.isPinned(SurfaceState.activeContent)) return;
                 SurfaceState.close();
             }
         }
@@ -140,17 +124,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         MouseArea { 
             anchors.fill: parent
-            onClicked: {
-                if (SurfaceState.activeContent === "archMenu" && Popups.archMenuAllowHover) {
-                    Popups.archMenuPinned = !Popups.archMenuPinned
-                    return
-                }
-                if (!Popups.archMenuAllowHover) {
-                    var next = (SurfaceState.activeContent !== "archMenu")
-                    SurfaceState.toggle("leftCenter", "archMenu")
-                    if (next) Popups.archMenuPinned = true
-                }
-            }
+            onClicked: Popups.notchClick("archMenu")
         }
         HoverHandler {
             onHoveredChanged: Popups.archMenuTriggerHovered = hovered
@@ -194,7 +168,7 @@ Item {
         Connections {
             target: Popups
             function onAudioOpenChanged() {
-                Popups.quickTriggerHovered = Popups.audioOpen ? false : rightCenterNotchHover.hovered
+                Popups.quickTriggerHovered = Popups.audioOpen ? false : inputManager.isRightCenterHovered
             }
         }
     }
@@ -206,17 +180,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         MouseArea { 
             anchors.fill: parent
-            onClicked: {
-                if (SurfaceState.activeContent === "wallpaper" && Popups.wallpaperAllowHover) {
-                    Popups.wallpaperPinned = !Popups.wallpaperPinned
-                    return
-                }
-                if (!Popups.wallpaperAllowHover) {
-                    var next = (SurfaceState.activeContent !== "wallpaper")
-                    SurfaceState.toggle("bottomCenter", "wallpaper")
-                    if (next) Popups.wallpaperPinned = true
-                }
-            }
+            onClicked: Popups.notchClick("wallpaper")
         }
         HoverHandler {
             onHoveredChanged: Popups.wallpaperTriggerHovered = hovered
@@ -230,17 +194,7 @@ Item {
         anchors.right: parent.right
         MouseArea { 
             anchors.fill: parent
-            onClicked: {
-                if (SurfaceState.activeContent === "clipboard" && Popups.clipboardAllowHover) {
-                    Popups.clipboardPinned = !Popups.clipboardPinned
-                    return
-                }
-                if (!Popups.clipboardAllowHover) {
-                    var next = (SurfaceState.activeContent !== "clipboard")
-                    SurfaceState.toggle("bottomRight", "clipboard")
-                    if (next) Popups.clipboardPinned = true
-                }
-            }
+            onClicked: Popups.notchClick("clipboard")
         }
         HoverHandler {
             onHoveredChanged: Popups.clipboardTriggerHovered = hovered

@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -17,218 +18,62 @@
  */
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import "../"
 import "../components"
 import "../services"
 import "network"
 
+// Wi-Fi tab view. Networks, scanning and connections live in WifiService;
+// this view only keeps UI state (expanded / forget rows).
 Item {
     id: root
 
     property real localScale: 1.0
-    property var    _networks:      []
-    property var    _needsPassword: ({})
-    property bool   _scanning:      false
-    property bool   _wifiEnabled:   true
-    property string _connectingTo:  ""
-    property string _forgetSsid:    ""
-    property string _expandSsid:    ""
+    property string _forgetSsid: ""
+    property string _expandSsid: ""
 
-    readonly property var _current: {
-        for (var i = 0; i < _networks.length; i++)
-            if (_networks[i].inUse) return _networks[i]
-        return null
-    }
-    readonly property var _available: {
-        var r = []
-        for (var i = 0; i < _networks.length; i++)
-            if (!_networks[i].inUse) r.push(_networks[i])
-        return r
+    readonly property var    _networks:      WifiService.networks
+    readonly property var    _current:       WifiService.current
+    readonly property var    _available:     WifiService.available
+    readonly property var    _needsPassword: WifiService.needsPassword
+    readonly property string _connectingTo:  WifiService.connectingTo
+    readonly property bool   _scanning:      WifiService.scanning
+    readonly property bool   _wifiEnabled:   WifiService.enabled
+
+    // Scan while shown; keep the list stable while a password row is open.
+    onVisibleChanged: WifiService.requestScan(visible)
+    Component.onCompleted: if (visible) WifiService.requestScan(true)
+    Component.onDestruction: if (visible) WifiService.requestScan(false)
+    Binding { target: WifiService; property: "frozen"; value: root._expandSsid !== ""; when: root.visible }
+
+    Connections {
+        target: WifiService
+        function onPasswordRequired(ssid) { if (root.visible) root._expandSsid = ssid }
+        function onConnectSucceeded(ssid) { if (root._expandSsid === ssid) root._expandSsid = "" }
     }
 
     Connections {
         target: SurfaceState
         function onActiveContentChanged() {
             if (SurfaceState.activeContent === "network") {
-                root._forgetSsid    = ""
-                root._expandSsid    = ""
-                root._connectingTo  = ""
-                root._needsPassword = ({})
-                root._checkRadio()
-                root._scan(false)
+                root._forgetSsid = ""
+                root._expandSsid = ""
+                WifiService.resetPrompts()
+                WifiService.scan()
             }
         }
     }
 
-    // ── Processes ─────────────────────────────────────────────────────────────
-
-    Process {
-        id: scanProc
-        command: []
-        running: false
-        stdout: SplitParser {
-            onRead: function(line) {
-                var t = line.trim()
-                if (t === "") return
-                var lastC = t.lastIndexOf(":")
-                if (lastC < 0) return
-                var security  = t.substring(lastC + 1)
-                var t2        = t.substring(0, lastC)
-                var secC      = t2.lastIndexOf(":")
-                if (secC < 0) return
-                var signalStr = t2.substring(secC + 1)
-                var t3        = t2.substring(0, secC)
-                var firstC    = t3.indexOf(":")
-                if (firstC < 0) return
-                var inUseStr  = t3.substring(0, firstC)
-                var ssid      = t3.substring(firstC + 1).replace(/\\:/g, ":")
-                if (ssid === "" || ssid === "--") return
-                var inUse   = inUseStr.trim() === "*"
-                var signal  = parseInt(signalStr.trim()) || 0
-                var secured = security.trim() !== "" && security.trim() !== "--"
-                var nets = root._networks.slice()
-                var found = false
-                for (var i = 0; i < nets.length; i++) {
-                    if (nets[i].ssid === ssid) {
-                        if (inUse || signal > nets[i].signal)
-                            nets[i] = { ssid: ssid, signal: signal, secured: secured, inUse: inUse }
-                        found = true; break
-                    }
-                }
-                if (!found) nets.push({ ssid: ssid, signal: signal, secured: secured, inUse: inUse })
-                root._networks = nets
-            }
-        }
-        onRunningChanged: if (!running) root._scanning = false
-    }
-
-    // First attempt — captures stderr to detect secret requirement
-    Process {
-        id: connectProc
-        command: []
-        running: false
-        property string _ssid: ""
-        stderr: StdioCollector { id: connectStderr }
-        onExited: function(code, status) {
-            if (code === 0) {
-                var np = Object.assign({}, root._needsPassword)
-                delete np[connectProc._ssid]
-                root._needsPassword = np
-                root._expandSsid    = ""
-            } else {
-                var err = connectStderr.text.toLowerCase()
-                if (err.indexOf("secret") >= 0 || err.indexOf("password") >= 0
-                        || err.indexOf("no network") < 0) {
-                    var np2 = Object.assign({}, root._needsPassword)
-                    np2[connectProc._ssid] = true
-                    root._needsPassword = np2
-                    root._expandSsid    = connectProc._ssid
-                }
-            }
-            root._connectingTo = ""
-            root._scan(false)
-        }
-    }
-
-    Process {
-        id: passProc
-        command: []
-        running: false
-        onRunningChanged: if (!running) {
-            root._connectingTo = ""
-            root._expandSsid   = ""
-            root._scan(false)
-        }
-    }
-
-    Process {
-        id: actionProc
-        command: []
-        running: false
-        onRunningChanged: if (!running) {
-            root._connectingTo  = ""
-            root._forgetSsid    = ""
-            root._expandSsid    = ""
-            root._needsPassword = ({})
-            root._scan(false)
-        }
-    }
+    function _scan()                               { WifiService.scan() }
+    function _connectFirst(ssid)                   { root._expandSsid = ""; WifiService.connect(ssid) }
+    function _connectWithPassword(ssid, password)  { root._expandSsid = ""; WifiService.connectWithPassword(ssid, password) }
+    function _disconnect()                         { WifiService.disconnect() }
+    function _forget(ssid)                         { root._forgetSsid = ""; WifiService.forget(ssid) }
+    function _setWifiEnabled(on)                   { WifiService.setEnabled(on) }
 
     Process { id: nmtuiProc; command: ["kitty", "--title", "nmtui", "nmtui"]; running: false }
-
-    Process {
-        id: radioProc; command: []; running: false
-        onRunningChanged: if (!running) root._checkRadio()
-    }
-
-    Process {
-        id: radioCheckProc
-        command: ["bash", "-c", "nmcli radio wifi"]
-        running: false
-        stdout: SplitParser {
-            onRead: function(line) { root._wifiEnabled = line.trim() === "enabled" }
-        }
-    }
-
-    function _checkRadio() { radioCheckProc.running = false; radioCheckProc.running = true }
-
-    function _setWifiEnabled(on) {
-        root._wifiEnabled = on
-        radioProc.command = ["bash", "-c", "nmcli radio wifi " + (on ? "on" : "off")]
-        radioProc.running = false; radioProc.running = true
-    }
-
-    function _scan(rescan) {
-        if (_scanning || !root._wifiEnabled) return
-        _scanning = true; _networks = []
-        scanProc.command = ["bash", "-c",
-            "nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list " +
-            (rescan ? "--rescan yes" : "--rescan no") + " 2>/dev/null"]
-        scanProc.running = false; scanProc.running = true
-    }
-
-    function _disconnect() {
-        actionProc.command = ["bash", "-c",
-            "nmcli con down \"$(nmcli -t -f NAME,TYPE con show --active" +
-            " | grep ':802-11-wireless' | head -1 | cut -d: -f1)\" 2>/dev/null"]
-        actionProc.running = false; actionProc.running = true
-    }
-
-    function _forget(ssid) {
-        actionProc.running = false
-        _forgetSsid = ""
-        actionProc.command = [
-            "bash", "-c",
-            "for uuid in $(nmcli -g UUID,TYPE connection show | awk -F: '$2==\"802-11-wireless\"{print $1}'); do " +
-            "if [ \"$(nmcli -g 802-11-wireless.ssid connection show \"$uuid\" 2>/dev/null)\" = \"$1\" ]; then " +
-            "nmcli connection delete \"$uuid\"; " +
-            "fi; done",
-            "--", ssid
-        ]
-        actionProc.running = true
-    }
-
-    function _connectFirst(ssid) {
-        _connectingTo = ssid; _expandSsid = ""
-        connectProc._ssid = ssid
-        connectProc.command = ["bash", "-c",
-            "nmcli con up id \"" + ssid + "\" 2>&1 ||" +
-            " nmcli dev wifi connect \"" + ssid + "\" 2>&1"]
-        connectProc.running = false; connectProc.running = true
-    }
-
-    function _connectWithPassword(ssid, password) {
-        _connectingTo = ssid; _expandSsid = ""
-        var np = Object.assign({}, root._needsPassword)
-        delete np[ssid]
-        root._needsPassword = np
-        passProc.command = ["bash", "-c",
-            "nmcli dev wifi connect \"" + ssid + "\" password \"" + password + "\" 2>/dev/null"]
-        passProc.running = false; passProc.running = true
-    }
-
-    Component.onCompleted: { _checkRadio(); _scan(false) }
 
     // ── Layout ────────────────────────────────────────────────────────────────
     Column {
@@ -301,7 +146,7 @@ Item {
                         RotationAnimator { target: rfIcon; from: 0; to: 360; duration: Anim.megaSlow; loops: Animation.Infinite; running: root._scanning; easing.type: Anim.linear }
                     }
                     HoverHandler { id: rfH; cursorShape: root._wifiEnabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                    MouseArea { anchors.fill: parent; onClicked: if (!root._scanning && root._wifiEnabled) root._scan(true) }
+                    MouseArea { anchors.fill: parent; onClicked: if (!root._scanning && root._wifiEnabled) root._scan() }
                 }
             }
         }

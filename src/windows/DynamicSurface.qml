@@ -32,7 +32,30 @@ import "../modules/Left/"
 PanelWindow {
     id: root
     // --- CLICK SHIELD ---
-    ClickShield { id: clickShield }
+    // ── Per-screen view of the surface state ──────────────────────────────────
+    // With popupScreenMode "focused" only the screen that owns the active
+    // popup expands, shows it and grabs the keyboard; other screens behave as
+    // if nothing is open. In "all" mode every screen mirrors it.
+    readonly property bool   ownsPopup:              SurfaceState.ownedBy(screen ? screen.name : "")
+    readonly property string sActiveSurface:         ownsPopup ? SurfaceState.activeSurface : "none"
+    readonly property string sActiveContent:         ownsPopup ? SurfaceState.activeContent : "none"
+    readonly property bool   sIsTopExpanded:         ownsPopup && SurfaceState.isTopExpanded
+    readonly property bool   sIsRightExpanded:       ownsPopup && SurfaceState.isRightExpanded
+    readonly property bool   sIsLeftCenterExpanded:  ownsPopup && SurfaceState.isLeftCenterExpanded
+    readonly property bool   sIsRightCenterExpanded: ownsPopup && SurfaceState.isRightCenterExpanded
+    readonly property bool   sIsBottomCenterExpanded: ownsPopup && SurfaceState.isBottomCenterExpanded
+    readonly property bool   sIsBottomRightExpanded: ownsPopup && SurfaceState.isBottomRightExpanded
+
+    // Track which screen the pointer is on (events only arrive inside the
+    // input mask: frame edges and notches), so popups open where triggered.
+    Item {
+        anchors.fill: parent
+        HoverHandler {
+            onHoveredChanged: SurfaceState.notePointer(root.screen ? root.screen.name : "", hovered)
+        }
+    }
+
+    ClickShield { id: clickShield; owns: root.ownsPopup }
     readonly property real localScale: Math.max(0.75, Math.min(1.5, (screen ? screen.height : 1080.0) / 1080.0))
 
     anchors {
@@ -53,6 +76,7 @@ PanelWindow {
         localScale: root.localScale
         surfaceShape: surfaceShape
         clickShield: clickShield
+        owns: root.ownsPopup
         screenRecord: ShellState.screenRecord
         screenRecording: ScreenRecService.recording
         optionsExpanded: ScreenRecService.optionsExpanded
@@ -65,35 +89,32 @@ PanelWindow {
     }
     
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "brain-shell-frame"
-    WlrLayershell.keyboardFocus: (SurfaceState.activeSurface !== "none" || (ShellState.screenRecord && !ScreenRecService.recording)) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.namespace: Brand.frameNamespace
+    WlrLayershell.keyboardFocus: (root.sActiveSurface !== "none" || (ShellState.screenRecord && !ScreenRecService.recording)) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    Region {
-        id: fullRegion
-        x: 0; y: 0
-        width: root.width
-        height: root.height
-    }
-
-    // Pass the entire window bounding box to the compositor.
-    BackgroundEffect.blurRegion: PrefsService.bgBlur ? fullRegion : null
+    // Frame blur comes from a single mechanism: the Hyprland layer rule set
+    // by HyprService (ignore_alpha keeps it to the drawn frame). A
+    // full-window BackgroundEffect region would request blur for the whole
+    // screen on compositors that support it.
 
     // Mask logic: Combine frame borders + active notches + click shield. 
     mask: Region {
         Region { item: clickShield.isActive ? clickShield : null }
         
-        // Top and Bottom frame borders
-        Region { x: 0; y: 0; width: root.width; height: Math.max(1, Theme.maxNotchHeight) }
+        // Top and Bottom frame borders. The top strip is only the frame
+        // thickness: in focus mode the top strut shrinks to the border, and a
+        // taller strip would swallow clicks on the top edge of every window.
+        Region { x: 0; y: 0; width: root.width; height: Math.max(1, surfaceShape.frameThickness) }
         Region { x: 0; y: root.height - Math.max(1, surfaceShape.frameThickness); width: root.width; height: Math.max(1, surfaceShape.frameThickness) }
         
         // Left and Right frame borders
         Region { x: 0; y: 0; width: Math.max(1, surfaceShape.frameThickness); height: root.height }
         Region { x: root.width - Math.max(1, surfaceShape.frameThickness); y: 0; width: Math.max(1, surfaceShape.frameThickness); height: root.height }
         
-        // Top Notches
-        Region { x: 0; y: 0; width: surfaceShape.leftNotchWidth; height: surfaceShape.leftNotchHeight }
-        Region { x: root.width / 2 - surfaceShape.centerNotchWidth / 2; y: 0; width: surfaceShape.centerNotchWidth; height: surfaceShape.centerNotchHeight }
-        Region { x: root.width - surfaceShape.rightNotchWidth; y: 0; width: surfaceShape.rightNotchWidth; height: surfaceShape.rightNotchHeight }
+        // Top Notches (drawn below/inside the frame border, hence the + t)
+        Region { x: 0; y: 0; width: surfaceShape.frameThickness + surfaceShape.leftNotchWidth; height: surfaceShape.frameThickness + surfaceShape.leftNotchHeight }
+        Region { x: root.width / 2 - surfaceShape.centerNotchWidth / 2; y: 0; width: surfaceShape.centerNotchWidth; height: surfaceShape.frameThickness + surfaceShape.centerNotchHeight }
+        Region { x: root.width - surfaceShape.frameThickness - surfaceShape.rightNotchWidth; y: 0; width: surfaceShape.frameThickness + surfaceShape.rightNotchWidth; height: surfaceShape.frameThickness + surfaceShape.rightNotchHeight }
         // Top Center 1px fallback region (active when borderWidth === 0 or focusMode)
         Region { x: Math.round(root.width / 2 - (160 * root.localScale) / 2); y: 0; width: Math.round(160 * root.localScale); height: 1 }
         
@@ -113,15 +134,11 @@ PanelWindow {
         anchors.top: parent.top
         width: Math.round(160 * root.localScale)
         height: 1
-        visible: !SurfaceState.isTopExpanded && (Theme.borderWidth === 0 || ShellState.focusMode)
+        visible: !root.sIsTopExpanded && (Theme.borderWidth === 0 || ShellState.focusMode)
         z: 9999
 
         TapHandler {
-            onTapped: {
-                Popups.closeAll()
-                SurfaceState.open("top", "dashboard")
-                Popups.dashboardPinned = true
-            }
+            onTapped: Popups.openPopup("dashboard")
         }
     }
 
@@ -145,11 +162,7 @@ PanelWindow {
         z: -1
         HoverHandler { id: fmCenterHov; onHoveredChanged: Popups.dashboardTriggerHovered = hovered }
         TapHandler {
-            onTapped: {
-                Popups.closeAll()
-                SurfaceState.open("top", "dashboard")
-                Popups.dashboardPinned = true
-            }
+            onTapped: Popups.openPopup("dashboard")
         }
     }
     Item {
@@ -168,76 +181,76 @@ PanelWindow {
         localScale: root.localScale
         
         rcnDepth: { 
-            if (!SurfaceState.isRightCenterExpanded) return 0.001; 
-            if (SurfaceState.activeContent === "audio") return audioPopupView.popupWidth; 
-            if (SurfaceState.activeContent === "quick") return quickControlPopupView.popupWidth; 
+            if (!root.sIsRightCenterExpanded) return 0.001; 
+            if (root.sActiveContent === "audio") return (audioPopupLoader.item ? audioPopupLoader.item.popupWidth : 0); 
+            if (root.sActiveContent === "quick") return (quickControlPopupLoader.item ? quickControlPopupLoader.item.popupWidth : 0); 
             return Math.round(Theme.popupMaxWidth * root.localScale); 
         } 
         rcnHeight: { 
-            if (!SurfaceState.isRightCenterExpanded) return 0.001; 
-            if (SurfaceState.activeContent === "audio") return audioPopupView.popupHeight; 
-            if (SurfaceState.activeContent === "quick") return quickControlPopupView.popupHeight; 
+            if (!root.sIsRightCenterExpanded) return 0.001; 
+            if (root.sActiveContent === "audio") return (audioPopupLoader.item ? audioPopupLoader.item.popupHeight : 0); 
+            if (root.sActiveContent === "quick") return (quickControlPopupLoader.item ? quickControlPopupLoader.item.popupHeight : 0); 
             return Math.round(Theme.popupMaxHeight * root.localScale); 
         }
         brnWidth: {
-            if (!SurfaceState.isBottomRightExpanded) return innerRadius;
-            if (SurfaceState.activeContent === "clipboard") return clipboardPopupView.popupWidth + Math.round(Theme.cornerRadius * root.localScale);
+            if (!root.sIsBottomRightExpanded) return innerRadius;
+            if (root.sActiveContent === "clipboard") return (clipboardPopupLoader.item ? clipboardPopupLoader.item.popupWidth : 0) + Math.round(Theme.cornerRadius * root.localScale);
             return Math.round(Theme.popupMaxWidth * root.localScale);
         }
         lcnDepth: { 
-            if (!SurfaceState.isLeftCenterExpanded) return 0.001; 
-            if (SurfaceState.activeContent === "archMenu") return archMenuPopupView.popupWidth + Math.round(Theme.cornerRadius * root.localScale); 
+            if (!root.sIsLeftCenterExpanded) return 0.001; 
+            if (root.sActiveContent === "archMenu") return (archMenuPopupLoader.item ? archMenuPopupLoader.item.popupWidth : 0) + Math.round(Theme.cornerRadius * root.localScale); 
             return Math.round(Theme.popupMaxWidth * root.localScale); 
         } 
         lcnHeight: { 
-            if (!SurfaceState.isLeftCenterExpanded) return 0.001; 
-            if (SurfaceState.activeContent === "archMenu") return archMenuPopupView.popupHeight + Math.round(Theme.cornerRadius * root.localScale * 2); 
+            if (!root.sIsLeftCenterExpanded) return 0.001; 
+            if (root.sActiveContent === "archMenu") return (archMenuPopupLoader.item ? archMenuPopupLoader.item.popupHeight : 0) + Math.round(Theme.cornerRadius * root.localScale * 2); 
             return Math.round(Theme.popupMaxHeight * root.localScale); 
         }
         bcnWidth: { 
-            if (!SurfaceState.isBottomCenterExpanded) return 0.001; 
-            if (SurfaceState.activeContent === "wallpaper") return wallpaperPopupView.popupWidth + Math.round(Theme.cornerRadius * root.localScale * 2); 
+            if (!root.sIsBottomCenterExpanded) return 0.001; 
+            if (root.sActiveContent === "wallpaper") return (wallpaperPopupLoader.item ? wallpaperPopupLoader.item.popupWidth : 0) + Math.round(Theme.cornerRadius * root.localScale * 2); 
             return Math.round(Theme.popupMaxWidth * root.localScale); 
         } 
         bcnDepth: { 
-            if (!SurfaceState.isBottomCenterExpanded) return 0.001; 
-            if (SurfaceState.activeContent === "wallpaper") return wallpaperPopupView.popupHeight + Math.round(Theme.cornerRadius * root.localScale); 
+            if (!root.sIsBottomCenterExpanded) return 0.001; 
+            if (root.sActiveContent === "wallpaper") return (wallpaperPopupLoader.item ? wallpaperPopupLoader.item.popupHeight : 0) + Math.round(Theme.cornerRadius * root.localScale); 
             return Math.round(Theme.popupMaxHeight * root.localScale); 
         }
         brnDepth: {
-            if (!SurfaceState.isBottomRightExpanded) return 0.001;
-            if (SurfaceState.activeContent === "clipboard") return clipboardPopupView.popupHeight + Math.round(Theme.cornerRadius * root.localScale);
+            if (!root.sIsBottomRightExpanded) return 0.001;
+            if (root.sActiveContent === "clipboard") return (clipboardPopupLoader.item ? clipboardPopupLoader.item.popupHeight : 0) + Math.round(Theme.cornerRadius * root.localScale);
             return Math.round(Theme.popupMaxHeight * root.localScale);
         }
         
         leftNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? 0.001 : Math.max(Math.round(Theme.lNotchMinWidth * localScale), Math.min(Math.round(Theme.lNotchMaxWidth * localScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)))
         leftNotchHeight: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? surfaceShape.innerRadius : Math.round(Theme.notchHeightLeft * root.localScale)
-        centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !SurfaceState.isTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (SurfaceState.isTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * localScale), Math.min(Math.round(Theme.cNotchMaxWidth * localScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale))))
+        centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (root.sIsTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * localScale), Math.min(Math.round(Theme.cNotchMaxWidth * localScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale))))
         centerNotchHeight: {
-            if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !SurfaceState.isTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) return 0.001;
-            if (SurfaceState.isTopExpanded) return Math.round(Theme.dashboardHeight * root.localScale);
+            if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) return 0.001;
+            if (root.sIsTopExpanded) return Math.round(Theme.dashboardHeight * root.localScale);
             if (Popups.miniPlayerOpen) return Math.round(Theme.notchHeightCenter * root.localScale) + miniPlayerView.height + Math.round(16 * root.localScale);
             if (ShellState.screenRecord && !ScreenRecService.recording && ScreenRecService.optionsExpanded) return Math.round(Theme.notchHeightCenter * root.localScale) + screenRecOptionsPopupView.height + Math.round(16 * root.localScale);
             return Math.round(Theme.notchHeightCenter * root.localScale);
         }
         rightNotchWidth: {
-            if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !SurfaceState.isRightExpanded && !Popups.notificationToastOpen) return 0.001;
-            if (!SurfaceState.isRightExpanded) {
+            if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !root.sIsRightExpanded && !Popups.notificationToastOpen) return 0.001;
+            if (!root.sIsRightExpanded) {
                 if (Popups.notificationToastOpen) return notificationToastView.toastWidth + Math.round(Theme.cornerRadius * root.localScale);
                 return Math.max(Math.round(Theme.rNotchMinWidth * localScale), Math.min(Math.round(Theme.rNotchMaxWidth * localScale), rightContent.implicitWidth + Math.round(Theme.notchPadding * 2 * localScale)));
             }
-            if (SurfaceState.activeContent === "network") return Math.round(Theme.networkPopupWidth * root.localScale) + Math.round(Theme.cornerRadius * root.localScale);
-            if (SurfaceState.activeContent === "notifications") return notifsPopupView.popupWidth + Math.round(Theme.cornerRadius * root.localScale);
+            if (root.sActiveContent === "network") return Math.round(Theme.networkPopupWidth * root.localScale) + Math.round(Theme.cornerRadius * root.localScale);
+            if (root.sActiveContent === "notifications") return (notifsPopupLoader.item ? notifsPopupLoader.item.popupWidth : 0) + Math.round(Theme.cornerRadius * root.localScale);
             return Math.round(Theme.popupMaxWidth * root.localScale);
         }
         rightNotchHeight: {
-            if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !SurfaceState.isRightExpanded && !Popups.notificationToastOpen) return surfaceShape.innerRadius;
-            if (!SurfaceState.isRightExpanded) {
+            if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !root.sIsRightExpanded && !Popups.notificationToastOpen) return surfaceShape.innerRadius;
+            if (!root.sIsRightExpanded) {
                 if (Popups.notificationToastOpen) return notificationToastView.targetHeight;
                 return Math.round(Theme.notchHeightRight * root.localScale);
             }
-            if (SurfaceState.activeContent === "network") return Math.round(648 * root.localScale);
-            if (SurfaceState.activeContent === "notifications") return notifsPopupView.targetHeight;
+            if (root.sActiveContent === "network") return Math.round(648 * root.localScale);
+            if (root.sActiveContent === "notifications") return (notifsPopupLoader.item ? notifsPopupLoader.item.targetHeight : 0);
             return Math.round(Theme.popupMaxHeight * root.localScale);
         }
         
@@ -257,7 +270,7 @@ PanelWindow {
         anchors.topMargin: Math.round(Theme.borderWidth * root.localScale)
         clip: true
         
-        opacity: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered)) && !SurfaceState.isTopExpanded) ? 0 : 1
+        opacity: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered)) && !root.sIsTopExpanded) ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
         
         Item {
@@ -284,7 +297,8 @@ PanelWindow {
         anchors.topMargin: Math.round(Theme.borderWidth * root.localScale)
         clip: true
         
-        opacity: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !SurfaceState.isTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording) ? 0 : 1
+        // Mirrors the centerNotchWidth condition (including the mini player).
+        opacity: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
         
         Item {
@@ -300,18 +314,19 @@ PanelWindow {
             }
         }
 
-        Dashboard {
-            id: dashboardView
-            localScale: root.localScale
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            screen: root.screen
+        LazyPopup {
+            id: dashboardLoader
+            content: "dashboard"
+            activeContent: root.sActiveContent
+            anchors.fill: parent
+            sourceComponent: Dashboard {
+                localScale: root.localScale
+                screen: root.screen
             
-            opacity: SurfaceState.activeContent === "dashboard" ? 1 : 0
-            visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                opacity: root.sActiveContent === "dashboard" ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
     ScreenRecOptionsPopup {
         id: screenRecOptionsPopupView
@@ -341,7 +356,7 @@ PanelWindow {
         anchors.topMargin: Math.round(Theme.borderWidth * root.localScale)
         clip: true
         
-        opacity: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !SurfaceState.isRightExpanded && !Popups.notificationToastOpen) ? 0 : 1
+        opacity: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmRightHov.hovered || rightNotchHover.hovered)) && !root.sIsRightExpanded && !Popups.notificationToastOpen) ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
         
         Item {
@@ -352,6 +367,7 @@ PanelWindow {
             
             RightContent {
                 localScale: root.localScale
+                expanded: root.sIsRightExpanded
                 id: rightContent
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -359,39 +375,41 @@ PanelWindow {
             }
         }
 
-        NetworkPopup {
-            id: networkPopupView
-            localScale: root.localScale
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            screen: root.screen
+        LazyPopup {
+            id: networkPopupLoader
+            content: "network"
+            activeContent: root.sActiveContent
+            anchors.fill: parent
+            sourceComponent: NetworkPopup {
+                localScale: root.localScale
+                screen: root.screen
             
-            opacity: SurfaceState.activeContent === "network" ? 1 : 0
+                opacity: root.sActiveContent === "network" ? 1 : 0
 
             
-            visible: opacity > 0
+                visible: opacity > 0
 
             
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
 
-        NotificationsPopup {
-            id: notifsPopupView
-            localScale: root.localScale
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
+        LazyPopup {
+            id: notifsPopupLoader
+            content: "notifications"
+            activeContent: root.sActiveContent
+            anchors.fill: parent
+            sourceComponent: NotificationsPopup {
+                localScale: root.localScale
             
-            opacity: SurfaceState.activeContent === "notifications" ? 1 : 0
+                opacity: root.sActiveContent === "notifications" ? 1 : 0
 
             
-            visible: opacity > 0
+                visible: opacity > 0
 
             
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
 
         NotificationToast {
@@ -417,15 +435,19 @@ PanelWindow {
         anchors.leftMargin: Math.round(Theme.borderWidth * root.localScale)
         anchors.verticalCenter: parent.verticalCenter
 
-        ArchMenu {
-            id: archMenuPopupView
-            localScale: root.localScale
+        LazyPopup {
+            id: archMenuPopupLoader
+            content: "archMenu"
+            activeContent: root.sActiveContent
             anchors.fill: parent
-            opacity: SurfaceState.activeContent === "archMenu" ? 1 : 0
+            sourceComponent: ArchMenu {
+                localScale: root.localScale
+                opacity: root.sActiveContent === "archMenu" ? 1 : 0
 
-            visible: opacity > 0
+                visible: opacity > 0
 
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
     }
 
@@ -438,26 +460,34 @@ PanelWindow {
         anchors.rightMargin: Math.round(Theme.borderWidth * root.localScale)
         anchors.verticalCenter: parent.verticalCenter
 
-        AudioPopup {
-            id: audioPopupView
-            localScale: root.localScale
+        LazyPopup {
+            id: audioPopupLoader
+            content: "audio"
+            activeContent: root.sActiveContent
             anchors.fill: parent
-            opacity: SurfaceState.activeContent === "audio" ? 1 : 0
+            sourceComponent: AudioPopup {
+                localScale: root.localScale
+                opacity: root.sActiveContent === "audio" ? 1 : 0
 
-            visible: opacity > 0
+                visible: opacity > 0
 
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
 
-        QuickControl {
-            id: quickControlPopupView
-            localScale: root.localScale
+        LazyPopup {
+            id: quickControlPopupLoader
+            content: "quick"
+            activeContent: root.sActiveContent
             anchors.fill: parent
-            opacity: SurfaceState.activeContent === "quick" ? 1 : 0
+            sourceComponent: QuickControl {
+                localScale: root.localScale
+                opacity: root.sActiveContent === "quick" ? 1 : 0
 
-            visible: opacity > 0
+                visible: opacity > 0
 
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
     }
 
@@ -470,15 +500,19 @@ PanelWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Math.round(Theme.borderWidth * root.localScale)
 
-        WallpaperPopup {
-            id: wallpaperPopupView
-            localScale: root.localScale
+        LazyPopup {
+            id: wallpaperPopupLoader
+            content: "wallpaper"
+            activeContent: root.sActiveContent
             anchors.fill: parent
-            opacity: SurfaceState.activeContent === "wallpaper" ? 1 : 0
+            sourceComponent: WallpaperPopup {
+                localScale: root.localScale
+                opacity: root.sActiveContent === "wallpaper" ? 1 : 0
 
-            visible: opacity > 0
+                visible: opacity > 0
 
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
     }
 
@@ -492,13 +526,17 @@ PanelWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Math.round(Theme.borderWidth * root.localScale)
 
-        ClipboardPopup {
-            id: clipboardPopupView
-            localScale: root.localScale
+        LazyPopup {
+            id: clipboardPopupLoader
+            content: "clipboard"
+            activeContent: root.sActiveContent
             anchors.fill: parent
-            opacity: SurfaceState.activeContent === "clipboard" ? 1 : 0
-            visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            sourceComponent: ClipboardPopup {
+                localScale: root.localScale
+                opacity: root.sActiveContent === "clipboard" ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.globalCurve; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+            }
         }
     }
 

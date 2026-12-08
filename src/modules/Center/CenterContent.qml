@@ -229,10 +229,7 @@ Item {
 					Popups.dashboardPinned = !Popups.dashboardPinned
 					return
 				}
-				var next = !Popups.dashboardOpen
-				Popups.closeAll()
-				SurfaceState.toggle("top", "dashboard")
-				if (next) Popups.dashboardPinned = true
+				Popups.togglePopup("dashboard")
 			}
 		}
 

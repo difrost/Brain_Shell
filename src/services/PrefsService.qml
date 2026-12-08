@@ -21,6 +21,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
+import "../components"
 
 QtObject {
     id: root
@@ -30,8 +31,11 @@ QtObject {
 
     property bool bootFocusMode: false
     property bool focusModeHoverExpand: true
-    property string defaultDashboardTab: "Home"
+    property string defaultDashboardTab: "home"   // page id (older prefs: tab label, see Pages.fromPref)
     property string defaultAudioTab: "Output"
+    // "all": popups mirror on every monitor (default); "focused": only on
+    // the monitor where they were triggered (pointer, else focused monitor).
+    property string popupScreenMode: "all"
     property bool use24HourTime: false
     property bool alwaysShowBatteryPercentage: false
     property bool alwaysShowVolumePercentage: false
@@ -40,9 +44,6 @@ QtObject {
     property string animStyle: "slide"
     property real animSpeed: 1.0
     property string animCurve: "smooth"
-
-    // UpdateService
-    property bool autoUpdate: true
 
     // ScreenRecService
     property string screenrecCaptureTarget: "region"
@@ -53,7 +54,7 @@ QtObject {
     property string screenrecSaveDir: Quickshell.env("HOME") + "/Videos/screen_recordings"
 
     // Network (Hotspot)
-    property string hotspotSsid: "BrainShell"
+    property string hotspotSsid: Brand.idPrefix
     property string hotspotPassword: "changeme1"
 
     // Sizing & Borders
@@ -71,9 +72,6 @@ QtObject {
     onNhLeftChanged: { var v = Math.max(24, Math.min(50, nhLeft)); if (v !== nhLeft) nhLeft = v; if (root._loaded) root.saveConfig() }
     onNhCenterChanged: { var v = Math.max(24, Math.min(50, nhCenter)); if (v !== nhCenter) nhCenter = v; if (root._loaded) root.saveConfig() }
     onNhRightChanged: { var v = Math.max(24, Math.min(50, nhRight)); if (v !== nhRight) nhRight = v; if (root._loaded) root.saveConfig() }
-    onNotchHeightLeftChanged: { nhLeft = notchHeightLeft; if (root._loaded) root.saveConfig() }
-    onNotchHeightCenterChanged: { nhCenter = notchHeightCenter; if (root._loaded) root.saveConfig() }
-    onNotchHeightRightChanged: { nhRight = notchHeightRight; if (root._loaded) root.saveConfig() }
 
     // Popup Behavior
     property bool globalHoverMode: true
@@ -97,13 +95,6 @@ QtObject {
     property bool darkMode: true
     property real bgOpacity: 1.0
     property bool bgBlur: false
-    onBgBlurChanged: updateHyprlandBlur()
-    Component.onCompleted: {
-        updateHyprlandBlur()
-        var p = ShellState.userDataDir + "/shell_prefs.json"
-        _initProcPrefs.command = ["bash", "-c", "mkdir -p \"$(dirname \"" + p + "\")\" && touch \"" + p + "\"" ]
-        _initProcPrefs.running = true
-    }
 
     // Custom Theme Override Groups
     property string overrideBg: "#141311"
@@ -116,16 +107,15 @@ QtObject {
 
     property string _cfgBuf: ""
     
-    property var _configFile: FileView {
-        path: ""
-        onLoaded: {
-            root._parse(text())
-        }
+    // Atomic, debounced persistence; a missing file means defaults.
+    property var _configFile: JsonStore {
+        path: ShellState.userDataDir + "/shell_prefs.json"
+        onLoaded: root._parse(text())
+        onLoadFailed: function(error) { root._parse("") }
     }
 
     function _parse(raw) {
         if (!raw || raw.trim() === "") {
-            root.updateHyprlandBlur()
             root._loaded = true
                 root.loaded()
             return
@@ -136,6 +126,7 @@ QtObject {
             if (o.focusModeHoverExpand !== undefined) root.focusModeHoverExpand = o.focusModeHoverExpand
             if (o.defaultDashboardTab !== undefined) root.defaultDashboardTab = o.defaultDashboardTab
             if (o.defaultAudioTab !== undefined) root.defaultAudioTab = o.defaultAudioTab
+            if (o.popupScreenMode === "all" || o.popupScreenMode === "focused") root.popupScreenMode = o.popupScreenMode
             if (o.use24HourTime !== undefined) root.use24HourTime = o.use24HourTime
             if (o.alwaysShowBatteryPercentage !== undefined) root.alwaysShowBatteryPercentage = o.alwaysShowBatteryPercentage
             if (o.alwaysShowVolumePercentage !== undefined) root.alwaysShowVolumePercentage = o.alwaysShowVolumePercentage
@@ -143,7 +134,6 @@ QtObject {
             if (o.animStyle !== undefined) root.animStyle = o.animStyle
             if (o.animSpeed !== undefined) root.animSpeed = o.animSpeed
             if (o.animCurve !== undefined) root.animCurve = o.animCurve
-            if (o.autoUpdate !== undefined) root.autoUpdate = o.autoUpdate
             if (o.screenrecCaptureTarget !== undefined) root.screenrecCaptureTarget = o.screenrecCaptureTarget
             if (o.screenrecAudioMic !== undefined) root.screenrecAudioMic = o.screenrecAudioMic
             if (o.screenrecAudioSystem !== undefined) root.screenrecAudioSystem = o.screenrecAudioSystem
@@ -189,7 +179,6 @@ QtObject {
             if (o.overrideSubtext !== undefined) root.overrideSubtext = o.overrideSubtext
             if (o.overrideIcon !== undefined) root.overrideIcon = o.overrideIcon
         } catch(e) {}
-        root.updateHyprlandBlur()
         root._loaded = true
                 root.loaded()
     }
@@ -204,7 +193,6 @@ QtObject {
     onAnimStyleChanged: if (_loaded) saveConfig()
     onAnimSpeedChanged: if (_loaded) saveConfig()
     onAnimCurveChanged: if (_loaded) saveConfig()
-    onAutoUpdateChanged: if (_loaded) saveConfig()
     onScreenrecCaptureTargetChanged: if (_loaded) saveConfig()
     onScreenrecAudioMicChanged: if (_loaded) saveConfig()
     onScreenrecAudioSystemChanged: if (_loaded) saveConfig()
@@ -242,19 +230,18 @@ QtObject {
     onOverrideIconChanged: if (_loaded) saveConfig()
 
     function saveConfig() {
-        var path = ShellState.userDataDir + "/shell_prefs.json"
         var data = JSON.stringify({
             bootFocusMode: root.bootFocusMode,
             focusModeHoverExpand: root.focusModeHoverExpand,
             defaultDashboardTab: root.defaultDashboardTab,
             defaultAudioTab: root.defaultAudioTab,
+            popupScreenMode: root.popupScreenMode,
             use24HourTime: root.use24HourTime,
             alwaysShowBatteryPercentage: root.alwaysShowBatteryPercentage,
             alwaysShowVolumePercentage: root.alwaysShowVolumePercentage,
             animStyle: root.animStyle,
             animSpeed: root.animSpeed,
             animCurve: root.animCurve,
-            autoUpdate: root.autoUpdate,
             screenrecCaptureTarget: root.screenrecCaptureTarget,
             screenrecAudioMic: root.screenrecAudioMic,
             screenrecAudioSystem: root.screenrecAudioSystem,
@@ -295,33 +282,6 @@ QtObject {
             overrideSubtext: root.overrideSubtext,
             overrideIcon: root.overrideIcon
         })
-        _saveProc.command = ["bash", "-c", "mkdir -p \"$(dirname '" + path + "')\" && printf '%s' '" + data.replace(/'/g, "'\\''") + "' > '" + path + "'"]
-        _saveProc.running = false
-        _saveProc.running = true
+        _configFile.save(data)
     }
-
-    function updateHyprlandBlur() {
-        var isLua = ShellState.configProvider === "lua"
-        var cmd = root.bgBlur
-            ? (isLua ? "hyprctl eval \"hl.layer_rule({ match = { namespace = 'brain-shell-frame' }, blur = true, ignore_alpha = 0.1 })\""
-                     : "hyprctl keyword layerrule 'unset, brain-shell-frame' && hyprctl keyword layerrule 'blur, brain-shell-frame' && hyprctl keyword layerrule 'ignorealpha 0.1, brain-shell-frame'")
-            : (isLua ? "hyprctl eval \"hl.layer_rule({ match = { namespace = 'brain-shell-frame' }, blur = false })\""
-                     : "hyprctl keyword layerrule 'unset, brain-shell-frame'")
-        _blurProc.command = ["bash", "-c", "if [ -n \"$HYPRLAND_INSTANCE_SIGNATURE\" ]; then " + cmd + "; fi"]
-        _blurProc.running = false
-        _blurProc.running = true
-    }
-
-
-    property Process _initProcPrefs: Process {
-
-
-        command: []
-        running: false
-        onExited: (code) => {
-            _configFile.path = ShellState.userDataDir + "/shell_prefs.json"
-        }
-    }
-    property var _saveProc: Process { command: []; running: false }
-    property var _blurProc: Process { command: []; running: false }
 }

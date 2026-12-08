@@ -25,8 +25,9 @@ Item {
     id: root
     anchors.fill: parent
     
-    // Only active when a surface is expanded
-    property bool isActive: SurfaceState.activeSurface !== "none" || (ShellState.screenRecord && !ScreenRecService.recording) || Popups.miniPlayerOpen
+    // Only active when a surface is expanded on this screen
+    property bool owns: true
+    property bool isActive: (owns && SurfaceState.activeSurface !== "none") || (ShellState.screenRecord && !ScreenRecService.recording) || Popups.miniPlayerOpen
     
     MouseArea {
         anchors.fill: parent

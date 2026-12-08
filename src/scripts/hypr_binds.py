@@ -15,6 +15,9 @@ def parse_mods(mask):
     return " + ".join(parts)
 
 def main():
+    # Brand markers (slug, dir name, display name) are passed by KeybindService
+    # so this script carries no brand literals.
+    markers = [m.lower() for m in sys.argv[1:] if m]
     try:
         raw = subprocess.check_output(["hyprctl", "binds", "-j"], stderr=subprocess.DEVNULL).decode()
         live_binds = json.loads(raw)
@@ -28,10 +31,10 @@ def main():
         arg = b.get("arg", "")
         desc = b.get("description", "")
         
-        # Omit Brain Shell bindings
-        if "qs ipc" in arg or "quickshell ipc" in arg or "brain_shell" in arg.lower() or "brain-shell" in arg.lower():
+        # Omit the shell's own bindings
+        if "qs ipc" in arg or "quickshell ipc" in arg or any(m in arg.lower() for m in markers):
             continue
-        if "brain shell" in desc.lower() or "brain_shell" in desc.lower() or "brain-shell" in desc.lower():
+        if any(m in desc.lower() for m in markers):
             continue
             
         out.append({

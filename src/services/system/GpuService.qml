@@ -63,7 +63,8 @@ QtObject {
     property real _maxMhz: 0
 
     property var _actProc: Process {
-        command: ["cat", "/sys/class/drm/card1/gt/gt0/rps_act_freq_mhz"]
+        // The Intel card index varies (card0/card1/...); use the first match.
+        command: ["sh", "-c", "cat /sys/class/drm/card*/gt/gt0/rps_act_freq_mhz 2>/dev/null | head -n 1"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -80,7 +81,7 @@ QtObject {
 
     // ── Intel max freq ────────────────────────────────────────────────────────
     property var _maxProc: Process {
-        command: ["cat", "/sys/class/drm/card1/gt/gt0/rps_max_freq_mhz"]
+        command: ["sh", "-c", "cat /sys/class/drm/card*/gt/gt0/rps_max_freq_mhz 2>/dev/null | head -n 1"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -123,8 +124,11 @@ QtObject {
         onTriggered: {
             _actProc.running = false
             _actProc.running = true
-            _maxProc.running = false
-            _maxProc.running = true
+            // Max frequency is static; read it until it is known.
+            if (root._maxMhz <= 0) {
+                _maxProc.running = false
+                _maxProc.running = true
+            }
         }
     }
 

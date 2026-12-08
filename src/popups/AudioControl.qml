@@ -32,8 +32,11 @@ Item {
     
     function reset() { switcher.reset() }
 
+    // Bind node properties (volume, mute, names) only while the popup is
+    // shown; the bar's Audio module keeps the default sink tracked for the
+    // OSD and indicator.
     PwObjectTracker {
-        objects: Pipewire.nodes.values
+        objects: root.visible ? Pipewire.nodes.values : []
     }
 
     readonly property var sinkNodes: {

@@ -278,9 +278,12 @@ RowLayout {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            Process {
+            // After activating, focus the app's window (Lua dispatchers via
+            // HyprService); short delay so a freshly shown window exists.
+            Timer {
                 id: focusProc
-                command: ["sh", "-c", "sleep 0.15 && hyprctl dispatch focusurgentorlast"]
+                interval: 150
+                onTriggered: HyprService.focusAppWindow([modelData.id, modelData.title])
             }
 
             TapHandler {
@@ -289,8 +292,7 @@ RowLayout {
                     if (button === Qt.LeftButton) {
                         modelData.activate()
                         trayRow.activeMenuIndex = -1
-                        focusProc.running = false
-                        focusProc.running = true
+                        focusProc.restart()
                     } else if (button === Qt.RightButton) {
                         if (trayRow.activeMenuIndex === index) {
                             trayRow.activeMenuIndex = -1

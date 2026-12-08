@@ -26,10 +26,11 @@ Item {
     id: root
 
     property real localScale: 1.0
-    property var    _allDevices:  []
-    property bool   _scanning:    false
-    property bool   _btPowered:   true
+    property var    _allDevices:  []      // [{ mac, name, paired, connected, iconType }]
+    readonly property bool _scanning:  BluetoothService.discovering
+    readonly property bool _btPowered: BluetoothService.powered
     property string _actionMac:   ""
+    property bool   _actionWant:  false   // connected state the pending action aims for
     property string _removeMac:   ""
     property string _removingMac: ""
     property string _pairingMac:  ""
@@ -70,53 +71,41 @@ Item {
                 root._removingMac = ""
                 root._actionMac   = ""
                 root._loadDevices()
+            } else if (root._scanning && SurfaceState.activeContent !== "network") {
+                BluetoothService.setDiscovering(false)
             }
         }
     }
 
-    // List query — includes POWERED check
-    Process {
-        id: listProc
-        command: [
-            "bash", "-c",
-            "echo 'POWERED:'; " +
-            "bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2}'; " +
-            "echo 'PAIRED:'; " +
-            "bluetoothctl devices Paired    2>/dev/null | awk '{print $2}'; " +
-            "echo 'CONNECTED:'; " +
-            "bluetoothctl devices Connected 2>/dev/null | awk '{print $2}'; " +
-            "echo 'ALL:'; " +
-            "bluetoothctl devices           2>/dev/null"
-        ]
-        running: false
-        stdout: StdioCollector { onStreamFinished: root._parseDevices(text) }
-    }
-
-    // Scan — pipe commands into interactive bluetoothctl
-    Process {
-        id: scanProc
-        command: [
-            "bash", "-c",
-            "trap 'echo scan off | bluetoothctl 2>/dev/null' EXIT; " +
-            "(echo 'power on'; echo 'scan on'; sleep 8) | timeout 9 bluetoothctl 2>/dev/null"
-        ]
-        running: false
-        stdout: SplitParser {
-            onRead: function(line) {
-                var m = line.match(/\[NEW\]\s+Device\s+([0-9A-Fa-f:]{17})\s+(.+)/)
-                if (!m) return
-                var mac = m[1]; var name = m[2].trim()
-                var devs = root._allDevices.slice()
-                for (var i = 0; i < devs.length; i++) if (devs[i].mac === mac) return
-                devs.push({ mac: mac, name: name, paired: false, connected: false, iconType: root._iconFromName(name) })
-                root._allDevices = devs
-            }
+    // Snapshot of BluetoothService.devices as plain values for the view. Not
+    // refreshed while a PIN is being entered so the row is not recreated.
+    function _loadDevices() {
+        if (root._pairingMac !== "") return
+        var ds = BluetoothService.devices, devs = []
+        for (var i = 0; i < ds.length; i++) {
+            var d = ds[i]
+            var name = BluetoothService.displayName(d)
+            devs.push({ mac: d.address, name: name, paired: d.paired, connected: d.connected,
+                        iconType: root._iconFromName(name) })
+            if (root._actionMac !== "" && d.address === root._actionMac && d.connected === root._actionWant)
+                root._actionMac = ""
         }
-        onRunningChanged: if (!running) { root._scanning = false; scanPollTimer.stop(); root._loadDevices() }
+        if (root._removingMac !== "" && !BluetoothService.find(root._removingMac)) root._removingMac = ""
+        root._allDevices = devs
     }
 
-    Timer { id: scanPollTimer; interval: 2000; repeat: true; running: false; onTriggered: root._loadDevices() }
+    readonly property var _deviceSource: BluetoothService.devices
+    on_DeviceSourceChanged: refreshDebounce.restart()
+    on_BtPoweredChanged: refreshDebounce.restart()
+    Timer { id: refreshDebounce; interval: 250; onTriggered: root._loadDevices() }
+    // Connection state changes inside existing devices (in-process, no polling of bluetoothctl).
+    Timer { interval: 1500; repeat: true; running: root.visible && root._btPowered; onTriggered: root._loadDevices() }
+    // Pending connect/disconnect/remove give up after a while.
+    Timer { id: actionTimeout; interval: 20000; onTriggered: { root._actionMac = ""; root._removingMac = ""; root._loadDevices() } }
+    // Discovery started from this tab stops after 10 s (like the old scan).
+    Timer { id: scanTimeout; interval: 10000; onTriggered: BluetoothService.setDiscovering(false) }
 
+    // PIN pairing (bluetoothctl script, see _pair()).
     Process {
         id: actionProc
         command: []
@@ -124,130 +113,61 @@ Item {
         onRunningChanged: if (!running) { root._actionMac = ""; root._loadDevices() }
     }
 
-    Process {
-        id: removeProc
-        command: []
-        running: false
-        onRunningChanged: if (!running) { root._removingMac = ""; root._loadDevices() }
-    }
-
-    Process {
-        id: powerProc
-        command: []
-        running: false
-        onRunningChanged: if (!running) root._loadDevices()
-    }
-
     Process { id: bluemanProc; command: ["blueman-manager"]; running: false }
 
-    Timer { interval: 8000; repeat: true; running: true; onTriggered: if (!root._scanning) root._loadDevices() }
-
-    function _loadDevices() {
-        if (listProc.running) return
-        listProc.running = false
-        listProc.running = true
-    }
-
-    function _parseDevices(raw) {
-        var lines = raw.split("\n")
-        var mode = ""; var paired = {}; var conn = {}; var known = {}
-
-        for (var i = 0; i < lines.length; i++) {
-            var line = lines[i].trim()
-            if (line === "POWERED:")   { mode = "powered";   continue }
-            if (line === "PAIRED:")    { mode = "paired";    continue }
-            if (line === "CONNECTED:") { mode = "connected"; continue }
-            if (line === "ALL:")       { mode = "all";       continue }
-            if (line === "")           continue
-
-            if (mode === "powered") {
-                var p = line.toLowerCase() === "yes"
-                root._btPowered      = p
-                ShellState.btPowered = p
-                continue
-            }
-            if (mode === "paired")    { paired[line] = true; continue }
-            if (mode === "connected") { conn[line]   = true; continue }
-            if (mode === "all") {
-                var parts = line.split(" ")
-                if (parts.length < 3 || parts[0] !== "Device") continue
-                var mac = parts[1]; var name = parts.slice(2).join(" ")
-                if (mac && name) known[mac] = name
-            }
-        }
-
-        ShellState.btConnected = Object.keys(conn).length > 0
-
-        var seenMac = {}; var devs = []
-        for (var mac in known) {
-            if (seenMac[mac]) continue
-            seenMac[mac] = true
-            devs.push({ mac: mac, name: known[mac], paired: !!paired[mac], connected: !!conn[mac], iconType: root._iconFromName(known[mac]) })
-        }
-        var existing = root._allDevices
-        for (var j = 0; j < existing.length; j++) {
-            var d = existing[j]
-            if (seenMac[d.mac]) continue
-            seenMac[d.mac] = true
-            devs.push({ mac: d.mac, name: d.name, paired: !!paired[d.mac], connected: !!conn[d.mac], iconType: d.iconType })
-        }
-        root._allDevices = devs
-    }
-
     function _setPower(on) {
-        root._btPowered       = on
-        ShellState.btPowered  = on
-        if (!on) { ShellState.btConnected = false; root._allDevices = [] }
-        powerProc.command = ["bluetoothctl", "power", on ? "on" : "off"]
-        powerProc.running = false
-        powerProc.running = true
+        if (!on) BluetoothService.setDiscovering(false)
+        BluetoothService.setPowered(on)
     }
 
     function _startScan() {
         if (!root._btPowered) return
-        if (root._scanning) {
-            root._scanning = false
-            scanProc.running = false
-            scanPollTimer.stop()
-            root._loadDevices()
-            return
-        }
-        root._scanning = true
-        scanProc.running = false
-        scanProc.running = true
-        scanPollTimer.restart()
+        if (root._scanning) { BluetoothService.setDiscovering(false); scanTimeout.stop(); return }
+        BluetoothService.setDiscovering(true)
+        scanTimeout.restart()
     }
 
+    // MAC addresses come from BlueZ; validate before use.
+    function _validMac(mac) { return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(mac) }
+
     function _connect(mac) {
-        root._actionMac = mac
+        var d = root._validMac(mac) ? BluetoothService.find(mac) : null
+        if (!d) return
+        root._actionMac = mac; root._actionWant = true
         root._pairingMac = ""
-        actionProc.command = ["bluetoothctl", "connect", mac]
-        actionProc.running = false; actionProc.running = true
+        actionTimeout.restart()
+        d.connect()
     }
 
     function _disconnect(mac) {
-        root._actionMac = mac
-        actionProc.command = ["bluetoothctl", "disconnect", mac]
-        actionProc.running = false; actionProc.running = true
+        var d = root._validMac(mac) ? BluetoothService.find(mac) : null
+        if (!d) return
+        root._actionMac = mac; root._actionWant = false
+        actionTimeout.restart()
+        d.disconnect()
     }
 
+    // Pairing is scripted through interactive bluetoothctl (Quickshell 0.3 has
+    // no pairing agent). $1 = MAC, $2 = PIN/passkey or "yes" to confirm. The
+    // PIN is restricted to alphanumerics so it cannot inject extra
+    // bluetoothctl commands (e.g. via a newline).
     function _pair(mac, pin) {
+        if (!root._validMac(mac)) return
+        if (pin !== "" && !/^[A-Za-z0-9]{1,16}$/.test(pin)) return
         root._actionMac = mac; root._pairingMac = ""
-        actionProc.command = pin !== ""
-            ? ["bash", "-c",
-                "(echo 'default-agent'; echo 'trust " + mac + "'; echo 'pair " + mac + "'; sleep 1; echo '" + pin + "'; sleep 4) | timeout 12 bluetoothctl 2>/dev/null"]
-            : ["bash", "-c",
-                "(echo 'default-agent'; echo 'trust " + mac + "'; echo 'pair " + mac + "'; sleep 1; echo 'yes'; sleep 4) | timeout 12 bluetoothctl 2>/dev/null"]
+        actionProc.command = ["bash", "-c",
+            "(echo 'default-agent'; echo \"trust $1\"; echo \"pair $1\"; sleep 1; echo \"$2\"; sleep 4) | timeout 12 bluetoothctl 2>/dev/null",
+            "_", mac, pin !== "" ? pin : "yes"]
         actionProc.running = false; actionProc.running = true
     }
 
     function _remove(mac) {
-        root._removeMac = ""; root._removingMac = mac
-        removeProc.command = ["bash", "-c",
-            "bluetoothctl untrust " + mac + " 2>/dev/null; " +
-            "bluetoothctl disconnect " + mac + " 2>/dev/null; " +
-            "bluetoothctl remove " + mac + " 2>/dev/null"]
-        removeProc.running = false; removeProc.running = true
+        var d = root._validMac(mac) ? BluetoothService.find(mac) : null
+        root._removeMac = ""
+        if (!d) return
+        root._removingMac = mac
+        actionTimeout.restart()
+        d.forget()
     }
 
     Component.onCompleted: _loadDevices()

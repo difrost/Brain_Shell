@@ -1,10 +1,30 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-#  Brain Shell — main Installer
-#  github.com/Brainitech/Brain_Shell  v0.2.2
+#  Brain Shell — main Installer  v0.2.2
+#  Brand identifiers come from src/scripts/brand.sh (see AGENTS.md).
 # ─────────────────────────────────────────────────────────────────────────────
 # Hesitation is Defeat — Isshin Ashina
 set -eo pipefail
+
+# ── Brand ─────────────────────────────────────────────────────────────────────
+# Bootstrap values for `curl | bash` runs, where no checkout exists yet. They
+# must mirror src/scripts/brand.sh, which replaces them as soon as the repo is
+# available (local clone below, or after cloning in step 2).
+BRAND_DISPLAY_NAME="Brain Shell"
+BRAND_DIR_NAME="Brain_Shell"
+BRAND_SLUG="brain-shell"
+BRAND_ENV_PREFIX="BRAIN_SHELL_"
+BRAND_REPO_URL="https://github.com/difrost/Brain_Shell"
+brand_env() {
+    local var="${BRAND_ENV_PREFIX}$1"
+    printf '%s' "${!var:-}"
+}
+_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+if [[ -n "$_SELF_DIR" && -f "$_SELF_DIR/src/scripts/brand.sh" ]]; then
+    # shellcheck source=src/scripts/brand.sh
+    . "$_SELF_DIR/src/scripts/brand.sh"
+fi
+BRAND_REPO_PATH="${BRAND_REPO_URL#https://github.com/}"
 
 # ── Colors ────────────────────────────────────────────────────────────────────
 RED='\033[0;31m';   GREEN='\033[0;32m';  YELLOW='\033[1;33m'
@@ -39,7 +59,7 @@ echo " ▒███▒▒▒▒▒███ ▒███▒▒▒▒▒███
 echo " ▒███    ▒███ ▒███    ▒███  ▒███    ▒███  ▒███  ▒███  ▒▒█████     ███    ▒███ ▒███    ▒███  ▒███ ▒   █ ▒███      █ ▒███      █"
 echo " ███████████  █████   █████ █████   █████ █████ █████  ▒▒█████   ▒▒█████████  █████   █████ ██████████ ███████████ ███████████"
 echo -e "${NC}"
-echo -e "  ${DIM}v0.2.2  ·  github.com/Brainitech/Brain_Shell${NC}"
+echo -e "  ${DIM}v0.2.2  ·  ${BRAND_REPO_URL#https://}${NC}"
 echo ""
 
 
@@ -58,31 +78,31 @@ log_ok "Linux confirmed"
 if [[ -f /etc/NIXOS ]] || { [[ -d /nix ]] && command -v nixos-version &>/dev/null; } || { [[ -f /etc/os-release ]] && grep -Eq '^ID=("?nixos"?|.*nixos)' /etc/os-release 2>/dev/null; }; then
     log_ok "Distro: NixOS"
     echo ""
-    echo -e "  ${BOLD}${CYAN}Brain Shell on NixOS${NC}"
+    echo -e "  ${BOLD}${CYAN}${BRAND_DISPLAY_NAME} on NixOS${NC}"
     echo -e "  ${DIM}$(printf '%.0s─' {1..50})${NC}"
-    echo -e "  Brain Shell provides official declarative NixOS and Home Manager modules."
+    echo -e "  ${BRAND_DISPLAY_NAME} provides official declarative NixOS and Home Manager modules."
     echo -e "  Imperative installation via this script is not needed and not recommended."
     echo ""
     echo -e "  ${BOLD}Declarative Configuration Options:${NC}"
     echo ""
     echo -e "  ${BOLD}1. NixOS System Flake (/etc/nixos/flake.nix):${NC}"
-    echo -e "     inputs.brain-shell = {"
-    echo -e "       url = \"github:Brainitech/Brain_Shell?ref=main\";"
+    echo -e "     inputs.${BRAND_SLUG} = {"
+    echo -e "       url = \"github:${BRAND_REPO_PATH}?ref=main\";"
     echo -e "       inputs.nixpkgs.follows = \"nixpkgs\";"
     echo -e "     };"
-    echo -e "     modules = [ brain-shell.nixosModules.default ];"
-    echo -e "     ${GREEN}programs.brain-shell.enable = true;${NC}"
+    echo -e "     modules = [ ${BRAND_SLUG}.nixosModules.default ];"
+    echo -e "     ${GREEN}programs.${BRAND_SLUG}.enable = true;${NC}"
     echo ""
     echo -e "  ${BOLD}2. Home Manager Flake:${NC}"
-    echo -e "     inputs.brain-shell = {"
-    echo -e "       url = \"github:Brainitech/Brain_Shell?ref=main\";"
+    echo -e "     inputs.${BRAND_SLUG} = {"
+    echo -e "       url = \"github:${BRAND_REPO_PATH}?ref=main\";"
     echo -e "       inputs.nixpkgs.follows = \"nixpkgs\";"
     echo -e "     };"
-    echo -e "     modules = [ brain-shell.homeManagerModules.default ];"
-    echo -e "     ${GREEN}programs.brain-shell.enable = true;${NC}"
+    echo -e "     modules = [ ${BRAND_SLUG}.homeManagerModules.default ];"
+    echo -e "     ${GREEN}programs.${BRAND_SLUG}.enable = true;${NC}"
     echo ""
     echo -e "  For complete documentation and configuration examples, see:"
-    echo -e "  ${CYAN}https://github.com/Brainitech/Brain_Shell#nixos${NC}"
+    echo -e "  ${CYAN}${BRAND_REPO_URL}#nixos${NC}"
     echo ""
     exit 0
 fi
@@ -103,7 +123,7 @@ if [[ -f /etc/os-release ]]; then
             DISTRO_TYPE="arch"
             ;;
         nixos)
-            die "Install Brain_Shell via flakes/home-manager modules provided on the README"
+            die "Install ${BRAND_DISPLAY_NAME} via flakes/home-manager modules provided on the README"
             ;;
         omarchy)
             log_ok "Distro: ${ID} (Omarchy) detected."
@@ -143,11 +163,11 @@ if [[ -f "$HYPR_DIR/hyprland.lua" ]]; then
         log_ok "Hyprland config: hyprland.lua"
     fi
 elif [[ -f "$HYPR_DIR/hyprland.conf" ]]; then
-    HYPRLAND_CONF="$HYPR_DIR/hyprland.conf"
-    CONFIG_TYPE="conf"
-    log_ok "Hyprland config: hyprland.conf"
-    log_warn "hyprland.conf support is deprecated as of 0.55 and will be removed in a future release."
-    log_info "Consider migrating to hyprland.lua — see https://wiki.hypr.land/Configuring/Start/"
+    log_error "Found hyprland.conf but no hyprland.lua."
+    log_info "${BRAND_DISPLAY_NAME} supports Lua Hyprland configs only (Hyprland 0.55+)."
+    log_info "Migrate first — see https://wiki.hypr.land/Configuring/Start/ — or move"
+    log_info "hyprland.conf aside to get a curated hyprland.lua generated."
+    exit 1
 else
     log_warn "No Hyprland config found in $HYPR_DIR."
     log_info "A curated base config will be generated."
@@ -164,37 +184,45 @@ fi
 step 2 "Repository"
 
 # Check if we are already running from a clone
-if [[ -d "$PWD/.git" ]] && grep -q "Brain_Shell" "$PWD/.git/config" 2>/dev/null; then
+if [[ -d "$PWD/.git" ]] && grep -q "$BRAND_DIR_NAME" "$PWD/.git/config" 2>/dev/null; then
     REPO_DIR="$PWD"
     log_info "Running from local clone: $REPO_DIR"
 else
     REPO_PARENT="$HOME/.local/src"
-    REPO_DIR="$REPO_PARENT/Brain_Shell"
+    REPO_DIR="$REPO_PARENT/$BRAND_DIR_NAME"
     mkdir -p "$REPO_PARENT"
 fi
+
+# Branch override: ${BRAND_ENV_PREFIX}BRANCH (defaults to main)
+BRANCH="$(brand_env BRANCH)"
+BRANCH="${BRANCH:-main}"
 
 if [[ -d "$REPO_DIR/.git" ]]; then
     if [[ "$REPO_DIR" == "$PWD" ]]; then
         log_info "Running from local dev clone — skipping destructive git reset."
     else
         log_info "Existing clone found — updating..."
-        BRAIN_SHELL_BRANCH="${BRAIN_SHELL_BRANCH:-main}"
-        git -C "$REPO_DIR" fetch origin "$BRAIN_SHELL_BRANCH" || true
+        git -C "$REPO_DIR" fetch origin "$BRANCH" || true
         # Verify untracked changes before destructive clean
         if [[ -n $(git -C "$REPO_DIR" status --porcelain) ]]; then
             log_warn "Local repository has uncommitted changes. Using git pull --rebase instead of hard reset."
-            git -C "$REPO_DIR" pull --rebase origin "$BRAIN_SHELL_BRANCH" || true
+            git -C "$REPO_DIR" pull --rebase origin "$BRANCH" || true
         else
-            git -C "$REPO_DIR" reset --hard "origin/$BRAIN_SHELL_BRANCH" &>/dev/null || true
+            git -C "$REPO_DIR" reset --hard "origin/$BRANCH" &>/dev/null || true
             git -C "$REPO_DIR" clean -fd &>/dev/null || true
         fi
         log_ok "Repository updated: $REPO_DIR"
     fi
 else
-    log_info "Cloning from GitHub..."
-    BRAIN_SHELL_BRANCH="${BRAIN_SHELL_BRANCH:-main}"
-    git clone -b "$BRAIN_SHELL_BRANCH" https://github.com/Brainitech/Brain_Shell.git "$REPO_DIR"
+    log_info "Cloning ${BRAND_REPO_URL}..."
+    git clone -b "$BRANCH" "${BRAND_REPO_URL}.git" "$REPO_DIR"
     log_ok "Repository cloned: $REPO_DIR"
+fi
+
+# The checkout is the source of truth for brand values from here on.
+if [[ -f "$REPO_DIR/src/scripts/brand.sh" ]]; then
+    # shellcheck source=src/scripts/brand.sh
+    . "$REPO_DIR/src/scripts/brand.sh"
 fi
 
 
@@ -216,11 +244,11 @@ bash "$DISTRO_INSTALLER" "$HYPRLAND_CONF" "$CONFIG_TYPE" "$REPO_DIR"
 step 3 "Done"
 
 echo ""
-log_ok "Brain Shell v0.2.2 installed successfully."
+log_ok "${BRAND_DISPLAY_NAME} v0.2.2 installed successfully."
 echo ""
 
 if [[ "$IS_OMARCHY" == "true" ]]; then
-    log_warn "Omarchy OS detected. omarchy-shell conflicts with Brain_Shell's Notification and Wallpaper Manager."
+    log_warn "Omarchy OS detected. omarchy-shell conflicts with ${BRAND_DISPLAY_NAME}'s Notification and Wallpaper Manager."
     OMARCHY_AUTOSTART="/usr/share/omarchy/default/hypr/autostart.lua"
     if [[ -f "$OMARCHY_AUTOSTART" ]]; then
         read -p "  Do you want to automatically disable omarchy-shell? (Requires sudo) [Y/n] " -n 1 -r < /dev/tty
@@ -250,7 +278,7 @@ fi
 echo -e "  ${BOLD}Next Steps:${NC}"
 if [[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]] && command -v hyprctl &>/dev/null && hyprctl activeworkspace &>/dev/null; then
     log_info "Active Hyprland session detected:"
-    log_info "  • Log out and back in to start Brain_Shell"
+    log_info "  • Log out and back in to start ${BRAND_DISPLAY_NAME}"
 else
     log_info "From TTY, launch your Hyprland session:"
     log_info "  • Run: ${CYAN}Hyprland${NC}"
@@ -266,7 +294,7 @@ log_info "  ${BOLD}CTRL + ESC${NC}         Emergency Keybind Exit (if ever trapp
 echo ""
 
 echo -e "  ${BOLD}Paths & Configuration:${NC}"
-log_info "Config:              ~/.config/Brain_Shell"
+log_info "Config:              ~/.config/${BRAND_DIR_NAME}"
 log_info "Source:              $REPO_DIR"
 log_info "Wallpapers:          Stored in ~/Pictures/Wallpapers"
 echo ""

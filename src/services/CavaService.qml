@@ -85,14 +85,16 @@ QtObject {
     property var _proc: Process {
         command: [
             "bash", "-c",
-            "mkdir -p /tmp/brain_shell && " +
+            // $1 = per-user runtime dir (0700)
+            "mkdir -p -m 700 \"$1\" && " +
             "printf '[general]\\nbars = 32\\nframerate = 30\\nnoise_reduction = 77\\n\\n" +
             "[input]\\nmethod = pipewire\\nsource = auto\\n\\n" +
             "[output]\\nmethod = raw\\nraw_target = /dev/stdout\\n" +
             "data_format = ascii\\nascii_max_range = 100\\n" +
             "bar_delimiter = 59\\nframe_delimiter = 10\\n' " +
-            "> /tmp/brain_shell/cava_shared.ini && " +
-            "exec cava -p /tmp/brain_shell/cava_shared.ini 2>/dev/null"
+            "> \"$1/cava_shared.ini\" && " +
+            "exec cava -p \"$1/cava_shared.ini\" 2>/dev/null",
+            "_", Paths.runtimeDir
         ]
         running: root.shouldRun
         stdout: SplitParser {

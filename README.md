@@ -4,18 +4,18 @@
 </div>
 
 <p align="center">
-  <img src="https://img.shields.io/github/last-commit/Brainitech/Brain_Shell?style=for-the-badge&color=8D748C&logoColor=D9E0EE&labelColor=252733" alt="Last Commit" />
-  <img src="https://img.shields.io/github/stars/Brainitech/Brain_Shell?style=for-the-badge&logo=starship&color=AB6C6A&logoColor=D9E0EE&labelColor=252733" alt="Stars" />
+  <img src="https://img.shields.io/github/last-commit/difrost/Brain_Shell?style=for-the-badge&color=8D748C&logoColor=D9E0EE&labelColor=252733" alt="Last Commit" />
+  <img src="https://img.shields.io/github/stars/difrost/Brain_Shell?style=for-the-badge&logo=starship&color=AB6C6A&logoColor=D9E0EE&labelColor=252733" alt="Stars" />
   <img src="https://img.shields.io/badge/version-0.2.2-8D748C?style=for-the-badge&logoColor=D9E0EE&labelColor=252733" alt="Version 0.2.2" />
   <br>
   <img src="https://img.shields.io/badge/hyprland-v0.55+-5E81AC?style=for-the-badge&logoColor=D9E0EE&labelColor=252733" alt="Hyprland v0.55+" />
   <img src="https://img.shields.io/badge/framework-quickshell-A1C999?style=for-the-badge&logoColor=D9E0EE&labelColor=252733" alt="Quickshell Framework" />
   <br>
-  <a href="https://github.com/Brainitech/Brain_Shell/blob/main/LICENSE">
-    <img src="https://img.shields.io/github/license/Brainitech/Brain_Shell?style=for-the-badge&color=A1C999&logo=opensourceinitiative&logoColor=D9E0EE&labelColor=252733&v=2" alt="License" />
+  <a href="https://github.com/difrost/Brain_Shell/blob/main/LICENSE">
+    <img src="https://img.shields.io/github/license/difrost/Brain_Shell?style=for-the-badge&color=A1C999&logo=opensourceinitiative&logoColor=D9E0EE&labelColor=252733&v=2" alt="License" />
   </a>
-  <a href="https://github.com/Brainitech/Brain_Shell/issues">
-    <img src="https://img.shields.io/github/issues/Brainitech/Brain_Shell?style=for-the-badge&logo=github&color=5E81AC&logoColor=D9E0EE&labelColor=252733" alt="Issues" />
+  <a href="https://github.com/difrost/Brain_Shell/issues">
+    <img src="https://img.shields.io/github/issues/difrost/Brain_Shell?style=for-the-badge&logo=github&color=5E81AC&logoColor=D9E0EE&labelColor=252733" alt="Issues" />
   </a>
   <a href="https://discord.gg/aGbUM8PUts">
     <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscordapp.com%2Fapi%2Finvites%2FaGbUM8PUts%3Fwith_counts%3Dtrue&query=approximate_member_count&style=for-the-badge&logo=discord&logoColor=D9E0EE&label=discord&labelColor=252733&color=7289DA" alt="Discord Invite" />
@@ -23,6 +23,9 @@
 </p>
 
 ---
+
+> [!IMPORTANT]
+> **Fork notice:** This repository is a modified fork of [Brainitech/Brain_Shell](https://github.com/Brainitech/Brain_Shell), changed in 2026 by Jacek Luczak and distributed under the same AGPL-3.0 license. It will be renamed; until then it keeps the original name and identifiers. Upstream copyright notices are retained in every file.
 
 ## Showcase
 
@@ -46,7 +49,7 @@
 
 ## What's New
 
-For a complete breakdown of new features, architectural improvements, and bug fixes in v0.2.2, see [CHANGELOG.md](CHANGELOG.md) or the [GitHub Releases](https://github.com/Brainitech/Brain_Shell/releases) page.
+For a complete breakdown of new features, architectural improvements, and bug fixes in v0.2.2, see [CHANGELOG.md](CHANGELOG.md) or the [GitHub Releases](https://github.com/difrost/Brain_Shell/releases) page.
 
 ---
 
@@ -108,9 +111,13 @@ For a complete breakdown of new features, architectural improvements, and bug fi
 <details>
 <summary><b>Runtime & Rendering</b></summary>
 
-- **Hyprland** v0.55+ - Wayland compositor
-- **quickshell** - QML shell framework
-- **Qt6** - Qt6 libraries and QML engine
+- **Hyprland** v0.55+ with a **Lua config** (`~/.config/hypr/hyprland.lua`) - Wayland compositor. Hyprlang (`hyprland.conf`) configs are not supported.
+
+> [!NOTE]
+> **Migrating from `hyprland.conf`:** convert your config to `hyprland.lua` first (see the [Hyprland wiki](https://wiki.hypr.land/Configuring/Start/)). The shell no longer generates or reads `.conf` files; old `Brain_ShellKeybinds.conf` and `BrainShell-hyprland.conf` files in `~/.config/Brain_Shell` are left in place and can be deleted. Nix users must drop `hyprlandIntegration.format` (Home Manager) and `configFormat` (NixOS); evaluation fails with an explanatory error while they are set.
+
+- **quickshell** v0.3+ - QML shell framework
+- **Qt6** v6.6+ - Qt6 libraries and QML engine
 - **qt6ct** - Qt6 theme configuration
 
 </details>
@@ -227,11 +234,8 @@ yay -S --needed auto-cpufreq
 
 ## Installation
 
-> [!WARNING]
-> **Notes for Existing Users**
->
-> 1. If you installed Brain_Shell via the installer, **v0.2.0 will be pulled in automatically** through the auto-update mechanism, a manual reinstall is **not required**.
-> 2. That said, v0.2.0 includes **breaking architectural and config changes**. If you run into migration issues (or want a guaranteed clean slate), a **full uninstall followed by a fresh install** is recommended - Have a look at the [Uninstallation](#uninstallation) below.
+> [!NOTE]
+> **Updates are manual.** There is no built-in self-updater: update a git install with `git -C ~/.local/src/Brain_Shell pull`, or a Nix install with `nix flake update`, then restart the shell.
 
 ### One line installer
 
@@ -239,7 +243,7 @@ yay -S --needed auto-cpufreq
 > **Automated Setup:** The installation script verifies system prerequisites, creates a timestamped backup of your Hyprland configuration in `~/.config/hypr/`, installs dependencies via your package manager, and registers Brain_Shell in your autostart.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Brainitech/Brain_Shell/refs/heads/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/difrost/Brain_Shell/refs/heads/main/install.sh | bash
 ```
 
 The installer automatically:
@@ -279,7 +283,7 @@ The NixOS module enables system-level services (PipeWire, Bluetooth, Polkit, XDG
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     brain-shell = {
-      url = "github:Brainitech/Brain_Shell?ref=main";
+      url = "github:difrost/Brain_Shell?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -332,7 +336,7 @@ The Home Manager module handles user-level installation, fonts, and the systemd 
       inputs.nixpkgs.follows = "nixpkgs";
     };
     brain-shell = {
-      url = "github:Brainitech/Brain_Shell?ref=main";
+      url = "github:difrost/Brain_Shell?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -372,9 +376,8 @@ The Home Manager module handles user-level installation, fonts, and the systemd 
 
     # hyprlandIntegration = {
     #   enable = true; # default
-    #   format = "lua"; # "lua" or "conf" (default: "lua")
     # };
-    #   Writes ~/.config/hypr/lua.d/brain-shell.lua (or conf.d/brain-shell.conf)
+    #   Writes ~/.config/hypr/lua.d/brain-shell.lua
     #   with layer rules and the dynamic keybind source line. Disable if you
     #   manage hyprland config yourself and want full control.
 
@@ -426,27 +429,6 @@ end)
 
 </details>
 
-<details>
-<summary><b>For <code>~/.config/hypr/hyprland.conf</code> (Hyprlang format — Fallback option)</b></summary>
-
-```ini
-# Brain Shell layer rules — required for correct rendering
-layerrule = noanim, ^(brain-shell.*)$
-layerrule = noanim, selection
-layerrule = ignorealpha 1, selection
-
-# Dynamic keybinds managed by Brain Shell's visual editor
-source = ~/.config/Brain_Shell/Brain_ShellKeybinds.conf
-```
-
-If Brain Shell is **not** started by systemd (i.e., `systemd.enable = false` or using the NixOS system module without Home Manager), also add:
-
-```ini
-exec-once = brain-shell
-```
-
-</details>
-
 > [!NOTE]
 > Brain_Shell keeps its runtime state (`~/.config/Brain_Shell/src/user_data/`, `matugen/`, keybindings) mutable and initializes it on first launch. This means you can still use the visual editor and tweak settings inside the shell, while Nix handles the core package and services.
 
@@ -455,7 +437,7 @@ exec-once = brain-shell
 ### Manual installation
 
 ```bash
-git clone https://github.com/Brainitech/Brain_Shell.git
+git clone https://github.com/difrost/Brain_Shell.git
 cd Brain_Shell
 chmod +x install.sh
 ./install.sh
@@ -471,16 +453,10 @@ If you choose to bypass the installer script entirely and configure the environm
    ```
 3. Source the autostart file directly in your main Hyprland configuration.
 
-For `hyprland.lua`, inject:
+In your `hyprland.lua`, inject:
 
 ```lua
 dofile(os.getenv("HOME") .. "/path/to/Brain_Shell/src/config/autostart/BrainShell-hyprland.lua")
-```
-
-For `hyprland.conf`, inject:
-
-```conf
-source = ~/path/to/Brain_Shell/src/config/autostart/BrainShell-hyprland.conf
 ```
 
 **After installation, restart Hyprland for changes to take effect.**
@@ -588,7 +564,7 @@ qs ipc -p ~/.local/src/Brain_Shell call <TARGET> toggle
 | `dashboard-home`      | Toggle main dashboard              |
 | `dashboard-stats`     | Toggle dashboard stats             |
 | `dashboard-kanban`    | Toggle dashboard kanban            |
-| `dashboard-launcher`  | Toggle dashboard launcher          |
+| `launcher`            | Toggle the app launcher (`toggle`/`open`/`close`; `dashboard-launcher` still works) |
 | `dashboard-config`    | Toggle dashboard config            |
 | `audioOut-toggle`     | Toggle audio mixer output          |
 | `audioMix-toggle`     | Toggle audio mixer                 |
@@ -623,7 +599,7 @@ pkill quickshell || pkill qs || true
 rm -rf ~/.local/src/Brain_Shell
 rm -rf ~/.config/Brain_Shell
 
-# 3. Remove the Brain_Shell autostart line from your Hyprland configuration (hyprland.lua / hyprland.conf)
+# 3. Remove the Brain_Shell autostart line from your Hyprland configuration (hyprland.lua)
 ```
 
 ### NixOS / Home Manager
@@ -652,7 +628,6 @@ rm -rf ~/.config/Brain_Shell
 - [x] Material You color integration
 - [x] Lua config generation
 - [x] Professional installer (Arch/NixOS)
-- [x] Auto-update mechanism with release-based updates
 - [x] Scaling on Different Screen Sizes
 - [x] Config Pages for Shell Customization
 - [x] App Launcher frecency-based sorting
@@ -699,9 +674,10 @@ If you encounter an unlisted issue, capture debug output by running `brain-shell
 
 Brain_Shell is actively developed and welcomes contributions!
 
-- Found a bug? → [Open an issue](https://github.com/Brainitech/Brain_Shell/issues)
-- Have an idea? → [Start a discussion](https://github.com/Brainitech/Brain_Shell/discussions)
+- Found a bug? → [Open an issue](https://github.com/difrost/Brain_Shell/issues)
+- Have an idea? → [Start a discussion](https://github.com/difrost/Brain_Shell/discussions)
 - Want to contribute? → Have a look at [CONTRIBUTING.md](CONTRIBUTING.md)
+- Hacking on the code? → [AGENTS.md](AGENTS.md) describes the architecture and rules; run `tools/check.sh` (no Qt needed) before sending changes
 - Want to join the community? → [Join Discord](https://discord.com/invite/BV8UduvABx)
 
 ---
@@ -725,11 +701,11 @@ Brain_Shell is actively developed and welcomes contributions!
 ## Brain Cells Collected
 
 <div align="center">
-  <a href="https://www.star-history.com/?repos=Brainitech%2FBrain_Shell&type=date&legend=top-left">
+  <a href="https://www.star-history.com/?repos=difrost%2FBrain_Shell&type=date&legend=top-left">
    <picture>
-     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Brainitech/Brain_Shell&type=date&theme=dark&legend=top-left" />
-     <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Brainitech/Brain_Shell&type=date&legend=top-left" />
-     <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Brainitech/Brain_Shell&type=date&legend=top-left" />
+     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=difrost/Brain_Shell&type=date&theme=dark&legend=top-left" />
+     <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=difrost/Brain_Shell&type=date&legend=top-left" />
+     <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=difrost/Brain_Shell&type=date&legend=top-left" />
    </picture>
   </a>
 </div>

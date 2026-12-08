@@ -1,4 +1,5 @@
 # Runtime dependencies shared by the package, devShell and modules.
+# Minimum versions: quickshell >= 0.3, Qt >= 6.6, Hyprland >= 0.55 (Lua config only).
 pkgs:
 with pkgs;
 [

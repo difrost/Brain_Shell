@@ -41,33 +41,17 @@ import "../../services"
 //   scratchpad open  → dots fade out, overlay covers capsule; clicking the
 //                      overlay toggles the special workspace ("magic")
 //
-// dispatchWorkspace() abstracts over Hyprland config styles: Lua-based
-// configs (hyprland.lua / `hl.dsp.*`) vs classic hyprctl dispatchers.
+// dispatchWorkspace() uses Lua dispatchers (hl.dsp.*) via HyprService.
 Rectangle {
     id: root
     
     property real localScale: 1.0
     // Slot footprint shared by icons and fallback dots.
     readonly property int iconSlot: Math.round(16 * localScale)
-    // ── Config Provider ────────────────────────────────────────────────
-    property string configProvider: ShellState.configProvider
-    
-    // ── Workspace Dispatch Function ────────────────────────────────────
+    // ── Workspace Dispatch (Lua dispatchers via HyprService) ───────────
     function dispatchWorkspace(wsTarget, isSpecialToggle = false) {
-        if (root.configProvider === "lua") {
-            if (isSpecialToggle) {
-                Hyprland.dispatch(`hl.dsp.workspace.toggle_special("${wsTarget}")`);
-            } else {
-                Hyprland.dispatch(`hl.dsp.focus({ workspace = "${wsTarget}" })`);
-            }
-        } else {
-            // Default to 'conf' (Hyprland IPC style)
-            if (isSpecialToggle) {
-                Hyprland.dispatch(`togglespecialworkspace ${wsTarget}`);
-            } else {
-                Hyprland.dispatch(`workspace ${wsTarget}`);
-            }
-        }
+        if (isSpecialToggle) HyprService.toggleSpecial(wsTarget)
+        else HyprService.focusWorkspace(wsTarget)
     }
 
     // --- 1. Capsule Container ---
@@ -98,7 +82,9 @@ Rectangle {
             root.scrollBusy = true;
             scrollCooldown.restart();
             // Fetch and sort occupied workspace IDs numerically
-            let occupied = Hyprland.workspaces.values.map(w => w.id).sort((a, b) => a - b);
+            // Special/named workspaces have negative ids; "workspace -N" would
+            // be a relative jump, so only cycle through regular ones.
+            let occupied = Hyprland.workspaces.values.map(w => w.id).filter(id => id > 0).sort((a, b) => a - b);
             if (occupied.length === 0) return; // Safety check
 
             let currentId = Hyprland.focusedWorkspace?.id || occupied[0];

@@ -18,6 +18,7 @@
 
 pragma Singleton
 import QtQuick
+import Quickshell.Hyprland
 import "../"
 
 QtObject {
@@ -28,8 +29,40 @@ QtObject {
     property string activeContent: "none" // "dashboard", "archMenu", "audio", "network", "notifications"
 
     // Global toggle logic
+    // ── Screen ownership (PrefsService.popupScreenMode) ─────────────────────
+    // Screen the active popup belongs to; "" = every screen ("all" mode).
+    property string activeScreen: ""
+    // Last screen whose frame the pointer is over (set by DynamicSurface).
+    property string pointerScreen: ""
+    property bool   pointerInside: false
+
+    function notePointer(screenName, inside) {
+        if (inside) { root.pointerScreen = screenName; root.pointerInside = true }
+        else if (root.pointerScreen === screenName) root.pointerInside = false
+    }
+
+    readonly property bool perScreen: PrefsService.popupScreenMode === "focused"
+
+    // Screen a new popup should open on: where the pointer is, else the
+    // focused Hyprland monitor (IPC / keybinds).
+    function targetScreen() {
+        if (root.pointerInside && root.pointerScreen !== "") return root.pointerScreen
+        return Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+    }
+
+    // Whether screen `name` shows the active popup.
+    function ownedBy(name) {
+        return !root.perScreen || root.activeScreen === "" || root.activeScreen === name
+    }
+
+    // Whether the active popup is on the screen a new request targets
+    // (a toggle on another screen moves the popup instead of closing it).
+    function onTargetScreen() {
+        return !root.perScreen || root.activeScreen === root.targetScreen()
+    }
+
     function toggle(surface, content) {
-        if (activeSurface === surface && activeContent === content) {
+        if (activeSurface === surface && activeContent === content && root.onTargetScreen()) {
             close()
         } else {
             open(surface, content)
@@ -38,6 +71,7 @@ QtObject {
 
     function open(surface, content) {
         if (ShellState.screenRecord && !ScreenRecService.recording) return
+        root.activeScreen  = root.perScreen ? root.targetScreen() : ""
         root.activeSurface = surface
         root.activeContent = content
     }

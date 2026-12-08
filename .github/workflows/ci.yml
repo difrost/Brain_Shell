@@ -2,9 +2,10 @@ name: Brain Shell CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, difrost, "review/**"]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, difrost]
+  workflow_dispatch:
 
 jobs:
   # ─────────────────────────────────────────────
@@ -23,7 +24,13 @@ jobs:
       - name: Update pacman & install base tools
         run: |
           pacman -Syu --noconfirm
-          pacman -S --needed --noconfirm git base-devel python
+          pacman -S --needed --noconfirm git base-devel python qt6-declarative shellcheck
+          # qmllint ships outside $PATH on Arch (only qmllint6 is linked into /usr/bin)
+          if [ -x /usr/lib/qt6/bin/qmllint ]; then
+            echo "/usr/lib/qt6/bin" >> "$GITHUB_PATH"
+          elif command -v qmllint6 >/dev/null; then
+            ln -sf "$(command -v qmllint6)" /usr/local/bin/qmllint
+          fi
 
       - name: Validate pacman dependencies exist in repos
         run: |
@@ -84,7 +91,6 @@ jobs:
 
       - name: Lint install.sh
         run: |
-          pacman -S --needed --noconfirm shellcheck
           shellcheck install.sh
           echo "✓ install.sh passed ShellCheck"
 
@@ -104,9 +110,14 @@ jobs:
           bash -n src/scripts/PowerControl.sh
           bash -n src/scripts/screenshot.sh
           bash -n src/scripts/init_user_dir.sh
-          bash -n src/scripts/migrate_v0.2.0.sh
           bash -n src/scripts/generate_wallpaper_thumbnails.sh
           echo "✓ src/scripts/ syntax OK"
+
+      # Report-only until existing warnings are cleared; becomes gating later.
+      - name: ShellCheck src/scripts (report-only)
+        continue-on-error: true
+        run: |
+          shellcheck --severity=warning src/scripts/*.sh
 
       - name: Lint Python scripts
         run: |
@@ -115,6 +126,7 @@ jobs:
 
       - name: Validate QML syntax and existence
         run: |
+          command -v qmllint >/dev/null || { echo "✗ qmllint not found"; exit 1; }
           FAILED=()
           while IFS= read -r -d '' f; do
             if [ ! -s "$f" ]; then
@@ -138,6 +150,17 @@ jobs:
             echo "QML Validation Failed!"
             exit 1
           fi
+
+      # Report-only: Quickshell modules are unavailable in CI, so import
+      # warnings are expected. Unqualified access and unresolved types inside
+      # our own files are the signal worth reading; becomes gating later.
+      - name: QML lint warnings (report-only)
+        continue-on-error: true
+        run: |
+          find src -name "*.qml" -print0 | xargs -0 -n 1 qmllint -I src 2>&1 | tee /tmp/qmllint.log || true
+          echo ""
+          echo "Unqualified access: $(grep -c 'Unqualified access' /tmp/qmllint.log || true)"
+          echo "Unresolved types:   $(grep -ciE 'was not found|could not be resolved' /tmp/qmllint.log || true)"
 
       - name: Validate qmldir files
         run: |
@@ -172,6 +195,8 @@ jobs:
           # Use nix-instantiate for pure syntax check (no network, no path access)
           nix-instantiate --parse flake.nix > /dev/null
           nix-instantiate --parse nix/deps.nix > /dev/null
+          nix-instantiate --parse nix/brand.nix > /dev/null
+          nix-instantiate --eval --strict nix/brand.nix > /dev/null
           nix-instantiate --parse nix/package.nix > /dev/null
           nix-instantiate --parse nix/modules/nixos.nix > /dev/null
           nix-instantiate --parse nix/modules/home-manager.nix > /dev/null
@@ -216,11 +241,11 @@ jobs:
             'flake: homeManagerModules':    'homeManagerModules' in flake_content,
             'flake: overlays':              'overlays' in flake_content,
             'flake: description':           'description' in flake_content,
-            'flake: brain-shell':           'brain-shell' in flake_content,
-            'nixos: programs.brain-shell':  'programs.brain-shell' in nixos_content,
+            'flake: brand package':         '\${brand.slug}' in flake_content,
+            'nixos: programs.<brand>':      'programs.\${brand.slug}' in nixos_content,
             'nixos: programs.hyprland':     'programs.hyprland.enable' in nixos_content,
             'nixos: services.pipewire':     'services.pipewire' in nixos_content,
-            'hm: programs.brain-shell':     'programs.brain-shell' in hm_content,
+            'hm: programs.<brand>':         'programs.\${brand.slug}' in hm_content,
             'deps: kitty':                  'kitty' in deps_content,
             'deps: quickshell':             'quickshell' in deps_content,
             'deps: hyprland':               'hyprland' in deps_content,
@@ -274,7 +299,12 @@ jobs:
             "src/scripts/screenshot.sh"
             "src/scripts/PowerControl.sh"
             "src/scripts/init_user_dir.sh"
-            "src/scripts/migrate_v0.2.0.sh"
+            "src/scripts/brand.sh"
+            "src/utils/Brand.qml"
+            "nix/brand.nix"
+            "src/services/HyprService.qml"
+            "src/components/JsonStore.qml"
+            "src/cards/Pages.qml"
           )
           FAILED=()
           for f in "${REQUIRED[@]}"; do
@@ -302,7 +332,6 @@ jobs:
           head -1 dots-extra/install-arch.sh | grep -q "^#!/" && echo "✓ shebang OK (install-arch.sh)" || (echo "✗ Missing shebang in install-arch.sh" && exit 1)
           head -1 nix/launcher.sh | grep -q "^#!/" && echo "✓ shebang OK (nix/launcher.sh)" || (echo "✗ Missing shebang in nix/launcher.sh" && exit 1)
           head -1 src/scripts/init_user_dir.sh | grep -q "^#!/" && echo "✓ shebang OK (init_user_dir.sh)" || (echo "✗ Missing shebang in init_user_dir.sh" && exit 1)
-          head -1 src/scripts/migrate_v0.2.0.sh | grep -q "^#!/" && echo "✓ shebang OK (migrate_v0.2.0.sh)" || (echo "✗ Missing shebang in migrate_v0.2.0.sh" && exit 1)
           head -1 src/scripts/PowerControl.sh | grep -q "^#!/" && echo "✓ shebang OK (PowerControl.sh)" || (echo "✗ Missing shebang in PowerControl.sh" && exit 1)
           head -1 src/scripts/screenshot.sh | grep -q "^#!/" && echo "✓ shebang OK (screenshot.sh)" || (echo "✗ Missing shebang in screenshot.sh" && exit 1)
           head -1 src/scripts/GfxSwitch.sh | grep -q "^#!/" && echo "✓ shebang OK (GfxSwitch.sh)" || (echo "✗ Missing shebang in GfxSwitch.sh" && exit 1)

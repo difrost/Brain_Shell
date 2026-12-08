@@ -20,10 +20,11 @@ pragma Singleton
 import QtQuick
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import "../"
 
 // Unified MPRIS media player manager.
 // Single source of truth for active player across CenterContent,
-// MiniPlayer, and PlayerCard. Handles filtering, auto-promotion,
+// MiniPlayer, and PlayerWidget. Handles filtering, auto-promotion,
 // and playback control delegation.
 
 QtObject {
@@ -69,17 +70,21 @@ QtObject {
     onFilteredPlayersChanged: {
         // Preserve the same player object across list changes
         var old = root.activePlayer
+        var kept = false
         if (old) {
             for (var i = 0; i < root.filteredPlayers.length; i++) {
                 if (root.filteredPlayers[i] === old) {
                     root.selectedIndex = i
-                    return
+                    kept = true
+                    break
                 }
             }
         }
         // Clamp to valid range
-        if (root.selectedIndex >= root.filteredPlayers.length)
+        if (!kept && root.selectedIndex >= root.filteredPlayers.length)
             root.selectedIndex = Math.max(0, root.filteredPlayers.length - 1)
+        // A newly added player may already be playing.
+        root._checkAutoPromote()
     }
 
     function selectPlayer(index) {
@@ -90,11 +95,15 @@ QtObject {
     // ── Auto-promote: switch to a newly playing source ───────────────────────
     property var _prevPlayingSet: ({})
 
-    property var _promoteTimer: Timer {
-        interval: 500
-        running: root.filteredPlayers.length > 0
-        repeat: true
-        onTriggered: root._checkAutoPromote()
+    // Re-check whenever any player's playback state changes (event-driven,
+    // instead of polling every 500 ms).
+    property var _stateWatchers: Instantiator {
+        model: root.filteredPlayers
+        delegate: Connections {
+            required property var modelData
+            target: modelData
+            function onPlaybackStateChanged() { root._checkAutoPromote() }
+        }
     }
 
     function _checkAutoPromote() {
@@ -227,15 +236,11 @@ QtObject {
     }
 
     // ── Focus redirect: bring player's window to front ───────────────────────
-    property var _focusProc: Process {
-        command: ["hyprctl", "dispatch", "focusurgentorlast", ""]
-        running: false
-    }
-
+    // Focus the window that belongs to the active player: match the MPRIS
+    // desktop entry / identity against the Hyprland window class.
     function focusPlayer() {
         if (!activePlayer) return
-        _focusProc.running = false
-        _focusProc.running = true
+        HyprService.focusAppWindow([activePlayer.desktopEntry, activePlayer.identity])
     }
 
     // ── Global "any playing" check (for CavaService gating) ──────────────────

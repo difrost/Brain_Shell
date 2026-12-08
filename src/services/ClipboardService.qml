@@ -21,6 +21,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
+import "../components"
 
 QtObject {
     id: root
@@ -32,30 +33,18 @@ QtObject {
     readonly property string _pinsPath:
         ShellState.userDataDir + "/clipboard_pins.json"
 
-    // ── Pins: load ─────────────────────────────────────────────────────────────
-    property var _loadPinsProc: Process {
-        command: ["bash", "-c",
-            "[ -f '" + root._pinsPath + "' ] && cat '" + root._pinsPath + "' || " +
-            "(mkdir -p \"$(dirname '" + root._pinsPath + "')\" && echo '[]')"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try   { root.pinned = JSON.parse(text.trim()) }
-                catch (e) { root.pinned = [] }
-            }
+    // ── Pins: persistence (atomic, debounced) ─────────────────────────────────
+    property var _pinsStore: JsonStore {
+        path: root._pinsPath
+        onLoaded: {
+            try   { root.pinned = JSON.parse(text().trim() || "[]") }
+            catch (e) { console.warn("[ClipboardService] invalid clipboard_pins.json"); root.pinned = [] }
         }
+        onLoadFailed: function(error) { root.pinned = [] }
     }
 
-    // ── Pins: save ─────────────────────────────────────────────────────────────
-    property var _savePinsProc: Process { command: []; running: false }
-
     function _savePins() {
-        var json = JSON.stringify(root.pinned)
-        _savePinsProc.command = ["bash", "-c",
-            "mkdir -p \"$(dirname '" + root._pinsPath + "')\" && " +
-            "printf '%s' '" + json.replace(/'/g, "'\\''") + "' > '" + root._pinsPath + "'"]
-        _savePinsProc.running = false
-        _savePinsProc.running = true
+        root._pinsStore.save(JSON.stringify(root.pinned))
     }
 
     // ── History: list ──────────────────────────────────────────────────────────
@@ -85,7 +74,14 @@ QtObject {
                 root._partialEntries = []
                 root.loading = true
             } else {
-                root.entries = root._partialEntries.slice()
+                // Only replace the model when the history actually changed:
+                // reassigning rebuilds every delegate (scroll/selection reset,
+                // image previews reloaded) on each 5 s poll.
+                var next = root._partialEntries
+                var same = next.length === root.entries.length
+                for (var i = 0; same && i < next.length; i++)
+                    same = next[i].id === root.entries[i].id && next[i].preview === root.entries[i].preview
+                if (!same) root.entries = next.slice()
                 root._partialEntries = []
                 root.loading = false
             }
@@ -98,20 +94,33 @@ QtObject {
     }
 
     // ── Copy ───────────────────────────────────────────────────────────────────
+    // cliphist ids are numeric; anything else is rejected before it reaches
+    // a command.
+    function _validId(id) { return /^\d+$/.test(String(id)) }
+
     property var _copyProc: Process { command: []; running: false }
 
     function copyEntry(id) {
-        _copyProc.command = ["bash", "-c",
-            "cliphist decode '" + id + "' 2>/dev/null | wl-copy"]
+        if (!root._validId(id)) return
+        _copyProc.command = ["bash", "-c", "cliphist decode \"$1\" 2>/dev/null | wl-copy", "_", String(id)]
         _copyProc.running = false
         _copyProc.running = true
     }
 
+    // Text goes to wl-copy on stdin: exact bytes, never on a command line.
+    property var _copyTextProc: Process {
+        command: ["wl-copy"]
+        running: false
+        stdinEnabled: true
+        property string pending: ""
+        onStarted: { write(pending); stdinEnabled = false }
+    }
+
     function copyText(t) {
-        _copyProc.command = ["bash", "-c",
-            "printf '%s' '" + t.replace(/\\/g, "\\\\").replace(/'/g, "'\\''") + "' | wl-copy"]
-        _copyProc.running = false
-        _copyProc.running = true
+        _copyTextProc.running = false
+        _copyTextProc.pending = t
+        _copyTextProc.stdinEnabled = true
+        _copyTextProc.running = true
     }
 
     // ── Type: copy first, then wtype after popup closes ────────────────────────
@@ -131,10 +140,12 @@ QtObject {
     }
 
     function deleteEntry(id) {
-        if (!id || id === "") return
+        if (!root._validId(id)) return
+        // $1 = cliphist id, $2 = runtime dir (cached image preview)
         _deleteProc.command = ["bash", "-c",
-            "cliphist list 2>/dev/null | awk -F'\\t' -v id='" + id +
-            "' '$1==id' | cliphist delete 2>/dev/null"]
+            "cliphist list 2>/dev/null | awk -F'\\t' -v id=\"$1\" '$1==id' | cliphist delete 2>/dev/null; " +
+            "rm -f \"$2/clip_prev_$1\"",
+            "_", String(id), Paths.runtimeDir]
         _deleteProc.running = false
         _deleteProc.running = true
     }
@@ -179,6 +190,7 @@ QtObject {
     }
 
     function pinEntry(id, preview) {
+        if (!root._validId(id)) return
         root._pinQueue.push({ id: id, preview: preview })
         root._processNextPin()
     }
@@ -189,7 +201,7 @@ QtObject {
         root._isDecodingPin = true
         var nextItem = root._pinQueue[0]
 
-        _decodeProc.command = ["bash", "-c", "cliphist decode '" + nextItem.id + "' 2>/dev/null"]
+        _decodeProc.command = ["cliphist", "decode", String(nextItem.id)]
         _decodeProc.running = false
         _decodeProc.running = true
     }
@@ -202,8 +214,11 @@ QtObject {
     }
 
     // ── Wipe unpinned history ──────────────────────────────────────────────────
+    readonly property var _wipeCmd: ["bash", "-c",
+        "cliphist wipe 2>/dev/null; rm -f \"$1\"/clip_prev_*", "_", Paths.runtimeDir]
+
     property var _wipeProc: Process {
-        command: ["bash", "-c", "cliphist wipe 2>/dev/null"]
+        command: root._wipeCmd
         running: false
         onRunningChanged: if (!running) root.load()
     }
@@ -215,7 +230,7 @@ QtObject {
 
     // ── Wipe on Quickshell close ───────────────────────────────────────────────
     property var _shutdownWipeProc: Process {
-        command: ["bash", "-c", "cliphist wipe 2>/dev/null"]
+        command: root._wipeCmd
         running: false
     }
 
@@ -240,7 +255,6 @@ QtObject {
 
     // ── Init ───────────────────────────────────────────────────────────────────
     Component.onCompleted: {
-        _loadPinsProc.running = true
         if (!Paths.isNix) _setupServiceProc.running = true
         load()
     }

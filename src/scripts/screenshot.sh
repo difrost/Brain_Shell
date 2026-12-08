@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+# shellcheck source=brand.sh
+. "$(dirname "${BASH_SOURCE[0]}")/brand.sh"
+TERMINAL_CMD="$(brand_env TERMINAL)"
+TERMINAL_CMD="${TERMINAL_CMD:-kitty}"
+
 DIR="$HOME/Pictures/Screenshots"
 mkdir -p "$DIR"
 FILE="$DIR/Screenshot-$(date +'%Y-%m-%d_%H-%M-%S').png"
@@ -13,10 +18,10 @@ if SLURP_ARGS="-b 00000000" grimblast --freeze copysave area "$FILE"; then
 
     case "$ACTION" in
         "icat")
-            ${BRAIN_SHELL_TERMINAL:-kitty} --hold sh -c "kitten icat '$FILE'" > /dev/null 2>&1 &
+            $TERMINAL_CMD --hold sh -c "kitten icat '$FILE'" > /dev/null 2>&1 &
             ;;
         "folder")
-            ${BRAIN_SHELL_TERMINAL:-kitty} ranger --selectfile="$FILE" > /dev/null 2>&1 &
+            $TERMINAL_CMD ranger --selectfile="$FILE" > /dev/null 2>&1 &
             ;;
     esac
 fi

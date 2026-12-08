@@ -5,8 +5,16 @@
   runtimeDeps,
 }:
 
+let
+  brand = import ./brand.nix;
+  shareDir = "share/${brand.slug}";
+  configDirVar = brand.envPrefix + "CONFIG_DIR";
+  # Built with "+" so no shell "$" sits directly in front of a Nix interpolation.
+  defaultConfigDir =
+    "[ -z \"$" + configDirVar + "\" ] && export " + configDirVar + "=\"$HOME/.config/" + brand.dirName + "\"";
+in
 stdenv.mkDerivation {
-  pname = "brain-shell";
+  pname = brand.slug;
   version = "0.2.2";
   src = ./..;
 
@@ -14,25 +22,25 @@ stdenv.mkDerivation {
 
   phases = [ "installPhase" ];
   installPhase = ''
-    mkdir -p $out/share/brain-shell $out/bin
-    cp -r $src/src $src/shell.qml $out/share/brain-shell/
-    chmod +x $out/share/brain-shell/src/scripts/*.sh 2>/dev/null || true
+    mkdir -p $out/${shareDir} $out/bin
+    cp -r $src/src $src/shell.qml $out/${shareDir}/
+    chmod +x $out/${shareDir}/src/scripts/*.sh 2>/dev/null || true
 
-    install -Dm755 ${./launcher.sh} $out/bin/.brain-shell-unwrapped
-    substituteInPlace $out/bin/.brain-shell-unwrapped --replace-fail "@out@" "$out"
+    install -Dm755 ${./launcher.sh} $out/bin/.${brand.slug}-unwrapped
+    substituteInPlace $out/bin/.${brand.slug}-unwrapped --replace-fail "@share@" "$out/${shareDir}"
 
-    makeWrapper $out/bin/.brain-shell-unwrapped $out/bin/brain-shell \
+    makeWrapper $out/bin/.${brand.slug}-unwrapped $out/bin/${brand.slug} \
       --prefix PATH : "${lib.makeBinPath runtimeDeps}" \
-      --set BRAIN_SHELL_INSTALL_DIR "$out/share/brain-shell" \
-      --set BRAIN_SHELL_NIX "1" \
-      --run '[ -z "$BRAIN_SHELL_CONFIG_DIR" ] && export BRAIN_SHELL_CONFIG_DIR="$HOME/.config/Brain_Shell"'
+      --set ${brand.envPrefix}INSTALL_DIR "$out/${shareDir}" \
+      --set ${brand.envPrefix}NIX "1" \
+      --run ${lib.escapeShellArg defaultConfigDir}
   '';
 
   meta = {
     description = "Modular session shell for Hyprland built with Quickshell";
-    homepage = "https://github.com/Brainitech/Brain_Shell";
+    homepage = brand.repoUrl;
     license = lib.licenses.agpl3Plus;
     platforms = lib.platforms.linux;
-    mainProgram = "brain-shell";
+    mainProgram = brand.slug;
   };
 }

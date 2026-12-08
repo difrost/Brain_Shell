@@ -7,24 +7,30 @@ self:
   ...
 }:
 let
-  cfg = config.programs.brain-shell;
+  brand = import ../brand.nix;
+  cfg = config.programs.${brand.slug};
   system = pkgs.stdenv.hostPlatform.system;
 in
 {
-  options.programs.brain-shell = {
-    enable = lib.mkEnableOption "Brain Shell session";
+  imports = [
+    (lib.mkRemovedOptionModule [ "programs" brand.slug "configFormat" ]
+      "Only Lua Hyprland configs (Hyprland 0.55+) are supported.")
+  ];
+
+  options.programs.${brand.slug} = {
+    enable = lib.mkEnableOption "${brand.displayName} session";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${system}.default;
-      defaultText = lib.literalExpression "brain-shell.packages.\${system}.default";
-      description = "The Brain Shell package to install.";
+      defaultText = lib.literalExpression "${brand.slug}.packages.\${system}.default";
+      description = "The ${brand.displayName} package to install.";
     };
 
     terminal = lib.mkOption {
       type = lib.types.str;
       default = "kitty";
-      description = "Terminal emulator used by Brain Shell keybinds.";
+      description = "Terminal emulator used by ${brand.displayName} keybinds.";
     };
 
     wallpaperDaemon = lib.mkOption {
@@ -34,18 +40,7 @@ in
         "swaybg"
       ];
       default = "awww";
-      description = "Wallpaper daemon to use with Brain Shell.";
-    };
-
-    # Previously referenced as cfg.hyprlandIntegration.format, which only
-    # existed in the Home Manager module and broke NixOS evaluation.
-    configFormat = lib.mkOption {
-      type = lib.types.enum [
-        "lua"
-        "conf"
-      ];
-      default = "lua";
-      description = "Hyprland config format Brain Shell should use (Lua for Hyprland 0.55+).";
+      description = "Wallpaper daemon to use with ${brand.displayName}.";
     };
   };
 
@@ -53,7 +48,7 @@ in
     assertions = [
       {
         assertion = config.programs.hyprland.enable;
-        message = "programs.brain-shell requires programs.hyprland.enable = true.";
+        message = "programs.${brand.slug} requires programs.hyprland.enable = true.";
       }
     ];
 
@@ -71,9 +66,8 @@ in
 
     environment.variables = {
       QT_QPA_PLATFORMTHEME = "qt6ct";
-      BRAIN_SHELL_TERMINAL = cfg.terminal;
-      BRAIN_SHELL_WALLPAPER_DAEMON = cfg.wallpaperDaemon;
-      BRAIN_SHELL_CONFIG_TYPE = cfg.configFormat;
+      "${brand.envPrefix}TERMINAL" = cfg.terminal;
+      "${brand.envPrefix}WALLPAPER_DAEMON" = cfg.wallpaperDaemon;
     };
 
     services.pipewire = {

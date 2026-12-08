@@ -72,7 +72,7 @@ Item {
         }
 
         // Target Card
-        StatCard {
+        Panel {
             id: targetCard
             localScale: root.localScale
             padding: root.gap
@@ -92,7 +92,7 @@ Item {
         }
 
         // Audio Card
-        StatCard {
+        Panel {
             id: audioCard
             localScale: root.localScale
             padding: root.gap
@@ -112,7 +112,7 @@ Item {
         }
 
         // FPS Card
-        StatCard {
+        Panel {
             id: fpsCard
             localScale: root.localScale
             padding: root.gap
@@ -132,7 +132,7 @@ Item {
         }
 
         // Backend Card
-        StatCard {
+        Panel {
             id: backendCard
             localScale: root.localScale
             padding: root.gap

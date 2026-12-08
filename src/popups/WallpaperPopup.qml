@@ -179,6 +179,9 @@ Item {
 
                         Image {
                             id: cardImg
+                            // Decode at display size; the raw-image fallback
+                            // would otherwise decode full 4K/8K wallpapers.
+                            sourceSize.height: Math.round(wallGrid.height * 1.5)
                             anchors.left:  parent.left
                             anchors.right: parent.right
                             anchors.top:   parent.top

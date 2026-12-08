@@ -21,12 +21,13 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
+import "../components"
 
 // ============================================================
 // WallpaperService — wallpaper list + apply pipeline
 //
 // Flow:
-//   Component.onCompleted → readConfigProc (sets currentWall etc.)
+//   startup → _configStore load → _readConfig (sets currentWall etc.)
 //                         → refresh() (populates wallpapers list)
 //   apply(path)           → awww img + ln -sf ~/.curr_wall + matugen
 //                         → saveConfig() (writes src/user_data/wallpaper.json)
@@ -55,7 +56,7 @@ QtObject {
     signal wallpaperApplied(string path)
 
     // ── Thumbnails ────────────────────────────────────────────────────────────
-    readonly property string thumbCacheDir: (Quickshell.env("XDG_CACHE_HOME") ? Quickshell.env("XDG_CACHE_HOME") : (Quickshell.env("HOME") + "/.cache")) + "/Brain_Shell/thumbnails"
+    readonly property string thumbCacheDir: (Quickshell.env("XDG_CACHE_HOME") ? Quickshell.env("XDG_CACHE_HOME") : (Quickshell.env("HOME") + "/.cache")) + "/" + Brand.dirName + "/thumbnails"
     signal thumbnailsUpdated()
 
     function getThumbnail(filePath) {
@@ -136,108 +137,103 @@ QtObject {
         }
     }
 
-    // ── Config read — runs on startup, then calls refresh() ────────────ww──────
-    property string _cfgBuf: ""
-    property var readConfigProc: Process {
-        command: ["bash", "-c", "cat '" + root.configPath + "' 2>/dev/null"]
-        stdout: SplitParser {
-            onRead: function(line) { root._cfgBuf += line }
-        }
-        onExited: function() {
-            if (root._cfgBuf !== "") {
-                try {
-                    var obj = JSON.parse(root._cfgBuf)
-                    if (obj.currentWall  && obj.currentWall  !== "") root.currentWall  = obj.currentWall
-                    if (obj.wallpaperDir && obj.wallpaperDir !== "") root.wallpaperDir = obj.wallpaperDir
-                    if (obj.scheme       && obj.scheme       !== "") root.scheme       = obj.scheme
-                } catch(e) {}
-            }
-            if (root.currentWall === "") {
-                var defaultWall = Paths.installDir + "/src/assets/wallpapers/brain-shell-default-0.png"
-                root.apply(defaultWall)
-            }
-            root.refresh()
-        }
+    // ── Config (atomic, debounced) — loaded on startup, then refresh() ────────
+    property bool _configRead: false
+    property var _configStore: JsonStore {
+        path: root.configPath
+        onLoaded: root._readConfig(text())
+        onLoadFailed: function(error) { root._readConfig("") }
     }
 
-    // ── Config write — called after a successful apply ────────────────────────
+    function _readConfig(raw) {
+        if (root._configRead) return        // only the initial load drives startup
+        root._configRead = true
+        if (raw && raw.trim() !== "") {
+            try {
+                var obj = JSON.parse(raw)
+                if (obj.currentWall  && obj.currentWall  !== "") root.currentWall  = obj.currentWall
+                if (obj.wallpaperDir && obj.wallpaperDir !== "") root.wallpaperDir = obj.wallpaperDir
+                if (obj.scheme       && obj.scheme       !== "") root.scheme       = obj.scheme
+            } catch (e) {
+                console.warn("[WallpaperService] invalid wallpaper.json; using defaults")
+            }
+        }
+        if (root.currentWall === "") {
+            var defaultWall = Paths.installDir + "/src/assets/wallpapers/" + Brand.defaultWallpaperPrefix + "0.png"
+            root.apply(defaultWall)
+        }
+        root.refresh()
+    }
+
     function saveConfig() {
-        var json = JSON.stringify({
+        root._configStore.save(JSON.stringify({
             currentWall:  root.currentWall,
             wallpaperDir: root.wallpaperDir,
             scheme:       root.scheme
-        })
-        // Use printf so the content is never misinterpreted as shell commands.
-        // Single-quote the config path (paths rarely contain single quotes).
-        saveConfigProc.command = [
-            "bash", "-c",
-            "mkdir -p \"$(dirname '" + root.configPath + "')\" && " +
-            "printf '%s' '" + json.replace(/'/g, "'\\''") + "' > '" + root.configPath + "'"
-        ]
-        saveConfigProc.running = true
+        }))
     }
 
-    property var saveConfigProc: Process {}   // silent — no stdout/stderr needed
-
     // ── Apply pipeline ────────────────────────────────────────────────────────
+    // Static apply script; all data arrives as positional arguments:
+    //   $1 wallpaper path, $2 dark|light, $3 matugen scheme, $4 shell matugen
+    //   config, $5 "1" to regenerate colors.
+    // Exit codes: 0 ok, 1 wallpaper not applied, 2 applied but theming failed.
+    // The second matugen run uses the user's own matugen config (other apps'
+    // templates) and is optional.
+    readonly property string _applyScript:
+        "awww img --transition-type grow --transition-step 200 --transition-duration 1.2 " +
+            "--transition-fps 60 --transition-pos bottom \"$1\" || exit 1\n" +
+        "ln -sf \"$1\" ~/.curr_wall || exit 1\n" +
+        "case \"$1\" in\n" +
+        "  *.gif|*.GIF) rm -f ~/.curr_wall_static.jpg; magick \"$1[0]\" ~/.curr_wall_static.jpg || true ;;\n" +
+        "  *) ln -sf \"$1\" ~/.curr_wall_static.jpg ;;\n" +
+        "esac\n" +
+        "[ \"$5\" = 1 ] || exit 0\n" +
+        "static=\"$(readlink -f ~/.curr_wall_static.jpg)\"\n" +
+        "matugen image \"$static\" -c \"$4\" -m \"$2\" --source-color-index 0 --type \"scheme-$3\" || exit 2\n" +
+        "matugen image \"$static\" -m \"$2\" --source-color-index 0 --type \"scheme-$3\" >/dev/null 2>&1 || true\n"
+
+    property string _prevWall: ""
+
     function apply(path) {
         if (root.applying || path === "") return
         root.applying    = true
+        root._prevWall   = root.currentWall
         root.currentWall = path
-        applyProc.command = [
-            "bash", "-c",
-            "awww img --transition-type grow --transition-step 200 --transition-duration 1.2 --transition-fps 60 --transition-pos bottom \"" + path + "\" " +
-            "&& ln -sf \"" + path + "\" ~/.curr_wall " +
-            "&& (if [[ \"" + path + "\" == *.gif ]]; then " +
-            "rm -f ~/.curr_wall_static.jpg; magick \"" + path + "[0]\" ~/.curr_wall_static.jpg || true; " +
-            "else ln -sf \"" + path + "\" ~/.curr_wall_static.jpg; fi) " +
-            (PrefsService.dynamicThemeOverride ? "" :
-            "&& matugen image \"$(readlink -f ~/.curr_wall_static.jpg)\" -c \"" + Paths.installDir + "/src/config/matugen.toml\" -m " + (PrefsService.darkMode ? "dark" : "light") + " --source-color-index 0 --type scheme-" + root.scheme + " " +
-            "&& matugen image \"$(readlink -f ~/.curr_wall_static.jpg)\" -m " + (PrefsService.darkMode ? "dark" : "light") + " --source-color-index 0 --type scheme-" + root.scheme) + " || true"
-        ]
+        // The scheme comes from wallpaper.json; only accept known values.
+        var scheme = root.schemes.indexOf(root.scheme) >= 0 ? root.scheme : "smart"
+        applyProc.command = ["bash", "-c", root._applyScript, "_",
+            path,
+            PrefsService.darkMode ? "dark" : "light",
+            scheme,
+            Paths.installDir + "/src/config/matugen.toml",
+            PrefsService.dynamicThemeOverride ? "0" : "1"]
         applyProc.running = true
     }
-    
+
     property Process applyProc: Process {
         onExited: function(exitCode, exitStatus) {
             root.applying = false
-            if (exitCode === 0) {
+            if (exitCode === 0 || exitCode === 2) {
+                if (exitCode === 2)
+                    console.warn("[WallpaperService] wallpaper applied but matugen failed; colors unchanged")
                 root.wallpaperApplied(root.currentWall)
                 root.saveConfig()
-
                 // Trigger border update after wallpaper application finishes
                 updateBorders()
+            } else {
+                console.warn("[WallpaperService] failed to apply wallpaper (exit " + exitCode + "): " + root.currentWall)
+                root.currentWall = root._prevWall
             }
         }
     }
 
     function updateBorders() {
-        let cleanCol = String(Theme.active).replace('#', '')
-
-        // Build command based on config provider
-        if (ShellState.configProvider === "lua") {
-            // Using hl.config with RGB strings in Lua
-            borderUpdateProc.command = [
-                "bash", "-c",
-                "hyprctl eval 'hl.config({ general = { [\"col.active_border\"] = { colors = { \"rgb(" + cleanCol + ")\" } } } })'"
-            ]
-        } else {
-            // Using hyprctl keyword for .conf
-            borderUpdateProc.command = [
-                "bash", "-c",
-                "hyprctl keyword general:col.active_border \"rgb(" + cleanCol + ")\""
-            ]
-        }
-        
-        borderUpdateProc.running = true
+        if (Theme.active && String(Theme.active).trim() !== "") HyprService.setActiveBorder(String(Theme.active))
     }
 
-    property Process borderUpdateProc: Process {
-        command: []
-    }
 
     Component.onCompleted: {
-        readConfigProc.running = true
         if (Theme.active && String(Theme.active).trim() !== "") {
             updateBorders()
         }

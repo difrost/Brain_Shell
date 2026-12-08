@@ -24,9 +24,9 @@ import "../"
 Shape {
     id: root
     
-    antialiasing: true
-    layer.enabled: true
-    layer.samples: 8
+    // Qt >= 6.6 curve renderer: analytic anti-aliasing on the GPU, so no
+    // full-screen 8x multisampled layer (~265 MB per 4K monitor) is needed.
+    preferredRendererType: Shape.CurveRenderer
     
     property int frameThickness: Math.round(Theme.borderWidth * localScale)
     property int innerRadius: Math.round(Theme.cornerRadius * localScale)

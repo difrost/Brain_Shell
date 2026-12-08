@@ -1,8 +1,8 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-#  Brain Shell — Arch Linux Installer
-#  github.com/Brainitech/Brain_Shell  v0.2.2
-#  Invoked by install.sh:  $1=HYPRLAND_CONF  $2=CONFIG_TYPE  $3=CONFIG_TYPE
+#  Brain Shell — Arch Linux Installer  v0.2.2
+#  Brand identifiers come from src/scripts/brand.sh (see AGENTS.md).
+#  Invoked by install.sh:  $1=HYPRLAND_CONF (hyprland.lua)  $2=CONFIG_TYPE (lua)  $3=REPO_DIR
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -10,8 +10,15 @@ set -eo pipefail
 
 # ── Arguments (validated up-front) ───────────────────────────────────────────
 HYPRLAND_CONF="${1:?Missing arg: HYPRLAND_CONF path}"
-CONFIG_TYPE="${2:?Missing arg: CONFIG_TYPE (conf|lua)}"
-REPO_DIR="${3:-$HOME/.local/src/Brain_Shell}"
+CONFIG_TYPE="${2:?Missing arg: CONFIG_TYPE (lua)}"
+REPO_DIR="${3:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+
+# shellcheck source=../src/scripts/brand.sh
+. "$REPO_DIR/src/scripts/brand.sh"
+CFG_DIR="$HOME/.config/$BRAND_DIR_NAME"
+KB_LUA="$CFG_DIR/$BRAND_KEYBIND_FILE"
+SUBMAP_CLEAN="${BRAND_ID_PREFIX}_clean"
+AUTOSTART_BASE="${BRAND_AUTOSTART_FILE%.lua}"
 
 # ── Colors ────────────────────────────────────────────────────────────────────
 RED='\033[0;31m';   GREEN='\033[0;32m';  YELLOW='\033[1;33m'
@@ -25,8 +32,10 @@ log_warn()  { echo -e "  ${YELLOW}⚠${NC} $1"; }
 log_error() { echo -e "  ${RED}✗${NC} $1" >&2; }
 die()       { echo ""; log_error "$1"; exit 1; }
 
+[[ "$CONFIG_TYPE" == "lua" ]] || die "Only Lua Hyprland configs (hyprland.lua) are supported."
+
 # ── Banner ────────────────────────────────────────────────────────────────────
-echo -e "  ${DIM}v0.2.2  ·  github.com/Brainitech/Brain_Shell${NC}"
+echo -e "  ${DIM}v0.2.2  ·  ${BRAND_REPO_URL#https://}${NC}"
 
 TOTAL_STEPS=6
 step() {
@@ -317,7 +326,7 @@ fi
 
 # quickshell is non-negotiable
 if ! pacman -Q quickshell &>/dev/null && ! pacman -Q quickshell-git &>/dev/null; then
-    die "quickshell failed to install. Brain Shell cannot run without it."
+    die "quickshell failed to install. ${BRAND_DISPLAY_NAME} cannot run without it."
 fi
 
 
@@ -354,66 +363,36 @@ fi
 step 5 "Hyprland Config"
 
 # ── Pre-generate fallback keybinds for first-boot ─────────────────────────────
-_KB_DIR="$HOME/.config/Brain_Shell"
-mkdir -p "$_KB_DIR"
-if [[ ! -f "$_KB_DIR/Brain_ShellKeybinds.lua" ]]; then
-    cat << EOF > "$_KB_DIR/Brain_ShellKeybinds.lua"
+mkdir -p "$CFG_DIR"
+if [[ ! -f "$KB_LUA" ]]; then
+    cat << EOF > "$KB_LUA"
 local shell = "$REPO_DIR"
-hl.define_submap("BrainShell_clean", function()
+hl.define_submap("${SUBMAP_CLEAN}", function()
     hl.bind("CTRL + ESCAPE", function()
-        hl.dispatch(hl.dsp.exec_cmd("notify-send 'BrainShell' 'Emergency Exit: Keybinds re-enabled.'"))
+        hl.dispatch(hl.dsp.exec_cmd("notify-send '${BRAND_DISPLAY_NAME}' 'Emergency Exit: Keybinds re-enabled.'"))
         hl.dispatch(hl.dsp.submap("reset"))
     end, { description = "Emergency return to global submap" })
 end)
-hl.bind("SUPER + D", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-home toggle"), { description = "Brain Shell: Dashboard" })
-hl.bind("CTRL + SHIFT + ESCAPE", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-stats toggle"), { description = "Brain Shell: Task Manager" })
-hl.bind("SUPER + Z", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-kanban toggle"), { description = "Brain Shell: Kanban Board" })
-hl.bind("SUPER + Q", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-launcher toggle"), { description = "Brain Shell: App Launcher" })
-hl.bind("SUPER + C", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-config toggle"), { description = "Brain Shell: Shell Config" })
-hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call PowerMenu-toggle toggle"), { description = "Brain Shell: Power Menu" })
-hl.bind("SUPER + N", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call notification-toggle toggle"), { description = "Brain Shell: Notifications" })
-hl.bind("SUPER + W", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call wallpaper-toggle toggle"), { description = "Brain Shell: Wallpaper" })
-hl.bind("SUPER + V", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call clipboard-toggle toggle"), { description = "Brain Shell: Clipboard" })
-hl.bind("SUPER + ALT + W", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call wifi-toggle toggle"), { description = "Brain Shell: Network Wi-Fi" })
-hl.bind("SUPER + ALT + B", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call bluetooth-toggle toggle"), { description = "Brain Shell: Network Bluetooth" })
-hl.bind("SUPER + ALT + G", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call vpn-toggle toggle"), { description = "Brain Shell: Network VPN" })
-hl.bind("SUPER + ALT + H", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call hotspot-toggle toggle"), { description = "Brain Shell: Network Hotspot" })
-hl.bind("SUPER + A", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call audioOut-toggle toggle"), { description = "Brain Shell: Audio Output" })
-hl.bind("SUPER + ALT + I", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call audioIn-toggle toggle"), { description = "Brain Shell: Audio Input" })
-hl.bind("SUPER + M", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call audioMix-toggle toggle"), { description = "Brain Shell: Audio Mixer" })
-hl.bind("SUPER + B", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call focus-toggle toggle"), { description = "Brain Shell: Focus Mode" })
-hl.bind("SUPER + X", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call lock-session toggle"), { description = "Brain Shell: Lock Screen" })
-hl.bind("PRINT", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call screenshot-toggle toggle"), { description = "Brain Shell: Screenshot" })
-hl.bind("ALT + F9", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call screenrec-on toggle"), { description = "Brain Shell: Screen Record" })
-EOF
-fi
-
-if [[ ! -f "$_KB_DIR/Brain_ShellKeybinds.conf" ]]; then
-    cat << EOF > "$_KB_DIR/Brain_ShellKeybinds.conf"
-submap = BrainShell_clean
-bind = CTRL, ESCAPE, exec, notify-send 'BrainShell' 'Emergency Exit: Keybinds re-enabled.'
-bind = CTRL, ESCAPE, submap, reset
-submap = reset
-bind = SUPER, D, exec, qs ipc -p $REPO_DIR call dashboard-home toggle
-bind = CTRL SHIFT, ESCAPE, exec, qs ipc -p $REPO_DIR call dashboard-stats toggle
-bind = SUPER, Z, exec, qs ipc -p $REPO_DIR call dashboard-kanban toggle
-bind = SUPER, Q, exec, qs ipc -p $REPO_DIR call dashboard-launcher toggle
-bind = SUPER, C, exec, qs ipc -p $REPO_DIR call dashboard-config toggle
-bind = SUPER, ESCAPE, exec, qs ipc -p $REPO_DIR call PowerMenu-toggle toggle
-bind = SUPER, N, exec, qs ipc -p $REPO_DIR call notification-toggle toggle
-bind = SUPER, W, exec, qs ipc -p $REPO_DIR call wallpaper-toggle toggle
-bind = SUPER, V, exec, qs ipc -p $REPO_DIR call clipboard-toggle toggle
-bind = SUPER ALT, W, exec, qs ipc -p $REPO_DIR call wifi-toggle toggle
-bind = SUPER ALT, B, exec, qs ipc -p $REPO_DIR call bluetooth-toggle toggle
-bind = SUPER ALT, G, exec, qs ipc -p $REPO_DIR call vpn-toggle toggle
-bind = SUPER ALT, H, exec, qs ipc -p $REPO_DIR call hotspot-toggle toggle
-bind = SUPER, A, exec, qs ipc -p $REPO_DIR call audioOut-toggle toggle
-bind = SUPER ALT, I, exec, qs ipc -p $REPO_DIR call audioIn-toggle toggle
-bind = SUPER, M, exec, qs ipc -p $REPO_DIR call audioMix-toggle toggle
-bind = SUPER, B, exec, qs ipc -p $REPO_DIR call focus-toggle toggle
-bind = SUPER, X, exec, qs ipc -p $REPO_DIR call lock-session toggle
-bind = , PRINT, exec, qs ipc -p $REPO_DIR call screenshot-toggle toggle
-bind = ALT, F9, exec, qs ipc -p $REPO_DIR call screenrec-on toggle
+hl.bind("SUPER + D", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-home toggle"), { description = "${BRAND_DISPLAY_NAME}: Dashboard" })
+hl.bind("CTRL + SHIFT + ESCAPE", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-stats toggle"), { description = "${BRAND_DISPLAY_NAME}: Task Manager" })
+hl.bind("SUPER + Z", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-kanban toggle"), { description = "${BRAND_DISPLAY_NAME}: Kanban Board" })
+hl.bind("SUPER + Q", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call launcher toggle"), { description = "${BRAND_DISPLAY_NAME}: App Launcher" })
+hl.bind("SUPER + C", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call dashboard-config toggle"), { description = "${BRAND_DISPLAY_NAME}: Shell Config" })
+hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call PowerMenu-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Power Menu" })
+hl.bind("SUPER + N", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call notification-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Notifications" })
+hl.bind("SUPER + W", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call wallpaper-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Wallpaper" })
+hl.bind("SUPER + V", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call clipboard-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Clipboard" })
+hl.bind("SUPER + ALT + W", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call wifi-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Network Wi-Fi" })
+hl.bind("SUPER + ALT + B", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call bluetooth-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Network Bluetooth" })
+hl.bind("SUPER + ALT + G", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call vpn-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Network VPN" })
+hl.bind("SUPER + ALT + H", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call hotspot-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Network Hotspot" })
+hl.bind("SUPER + A", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call audioOut-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Audio Output" })
+hl.bind("SUPER + ALT + I", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call audioIn-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Audio Input" })
+hl.bind("SUPER + M", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call audioMix-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Audio Mixer" })
+hl.bind("SUPER + B", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call focus-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Focus Mode" })
+hl.bind("SUPER + X", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call lock-session toggle"), { description = "${BRAND_DISPLAY_NAME}: Lock Screen" })
+hl.bind("PRINT", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call screenshot-toggle toggle"), { description = "${BRAND_DISPLAY_NAME}: Screenshot" })
+hl.bind("ALT + F9", hl.dsp.exec_cmd("qs ipc -p " .. shell .. " call screenrec-on toggle"), { description = "${BRAND_DISPLAY_NAME}: Screen Record" })
 EOF
 fi
 
@@ -451,20 +430,16 @@ if [[ "${FRESH_INSTALL:-}" == "true" ]]; then
     log_ok "Generated base hyprland config with keyboard layout"
 fi
 
-STARTUP_CONF="$HOME/.config/Brain_Shell/BrainShell-hyprland.conf"
-STARTUP_LUA="$HOME/.config/Brain_Shell/BrainShell-hyprland.lua"
-mkdir -p "$HOME/.config/Brain_Shell/hypr"
+STARTUP_LUA="$CFG_DIR/$BRAND_AUTOSTART_FILE"
+mkdir -p "$CFG_DIR/hypr"
 
-cp "$REPO_DIR/src/config/autostart/BrainShell-hyprland.conf" "$STARTUP_CONF"
-cp "$REPO_DIR/src/config/autostart/BrainShell-hyprland.lua"  "$STARTUP_LUA"
-sed -i "s|\$HOME/.local/src/Brain_Shell|$REPO_DIR|g" "$STARTUP_CONF" "$STARTUP_LUA"
-sed -i "s|os.getenv(\"HOME\") .. \"/.local/src/Brain_Shell\"|\"$REPO_DIR\"|g" "$STARTUP_LUA"
+cp "$REPO_DIR/src/config/autostart/$BRAND_AUTOSTART_FILE" "$STARTUP_LUA"
+sed -i "s|\$HOME/.local/src/$BRAND_DIR_NAME|$REPO_DIR|g" "$STARTUP_LUA"
+sed -i "s|os.getenv(\"HOME\") .. \"/.local/src/$BRAND_DIR_NAME\"|\"$REPO_DIR\"|g" "$STARTUP_LUA"
 log_ok "Generated isolated startup configs"
 
-_BEGIN_MARK_CONF="# >>> Brain Shell Startup >>>"
-_END_MARK_CONF="# <<< Brain Shell Startup <<<"
-_BEGIN_MARK_LUA="-- >>> Brain Shell Startup >>>"
-_END_MARK_LUA="-- <<< Brain Shell Startup <<<"
+_BEGIN_MARK_LUA="-- >>> ${BRAND_DISPLAY_NAME} Startup >>>"
+_END_MARK_LUA="-- <<< ${BRAND_DISPLAY_NAME} Startup <<<"
 
 
 if [[ -f "$HYPRLAND_CONF" ]]; then
@@ -477,38 +452,27 @@ log_info "Migrating active configuration..."
 python3 -c '
 import sys, re
 with open(sys.argv[1], "r") as f: content = f.read()
-# Scrub legacy inline autostarts (conf)
-content = re.sub(r"\n*# Brain Shell Autostarts\n(exec-once = .*\n){1,8}", "\n", content)
+name = re.escape(sys.argv[2])  # display name
+kb = re.escape(sys.argv[3])    # keybind file base name
 # Scrub legacy inline autostarts (lua)
-content = re.sub(r"\n*-- Brain Shell Autostarts\nhl\.on\(\"hyprland\.start\", function\(\)\n(    hl\.exec_cmd\(.*\)\n){1,8}end\)\n*", "\n", content)
-# Scrub legacy keybind injections (conf)
-content = re.sub(r"\n*# Brain_ShellKeybinds\nsource = .*Brain_ShellKeybinds\.conf\n*", "\n", content)
+content = re.sub(r"\n*-- " + name + r" Autostarts\nhl\.on\(\"hyprland\.start\", function\(\)\n(    hl\.exec_cmd\(.*\)\n){1,8}end\)\n*", "\n", content)
 # Scrub legacy keybind injections (lua)
-content = re.sub(r"\n*-- Brain_ShellKeybinds\ndofile\(.*Brain_ShellKeybinds\.lua\"\)\n*", "\n", content)
+content = re.sub(r"\n*-- " + kb + r"\ndofile\(.*" + kb + r"\.lua\"\)\n*", "\n", content)
 with open(sys.argv[1], "w") as f: f.write(content.strip() + "\n")
-' "$HYPRLAND_CONF"
+' "$HYPRLAND_CONF" "$BRAND_DISPLAY_NAME" "${BRAND_KEYBIND_FILE%.lua}"
 
-if grep -q "brain-shell" "$HYPRLAND_CONF"; then
-    log_ok "Brain Shell startup already sourced in $HYPRLAND_CONF"
+if grep -qE "$AUTOSTART_BASE|$BRAND_SLUG" "$HYPRLAND_CONF"; then
+    log_ok "${BRAND_DISPLAY_NAME} startup already sourced in $HYPRLAND_CONF"
 else
     case "$CONFIG_TYPE" in
-        conf)
-            {
-                echo ""
-                echo "$_BEGIN_MARK_CONF"
-                echo "source = $HOME/.config/Brain_Shell/BrainShell-hyprland.conf"
-                echo "$_END_MARK_CONF"
-            } >> "$HYPRLAND_CONF"
-            log_ok "Brain Shell startup sourced from hyprland.conf (1 line)"
-            ;;
         lua)
             {
                 echo ""
                 echo "$_BEGIN_MARK_LUA"
-                echo 'dofile(os.getenv("HOME") .. "/.config/Brain_Shell/BrainShell-hyprland.lua")'
+                echo "dofile(os.getenv(\"HOME\") .. \"/.config/$BRAND_DIR_NAME/$BRAND_AUTOSTART_FILE\")"
                 echo "$_END_MARK_LUA"
             } >> "$HYPRLAND_CONF"
-            log_ok "Brain Shell startup loaded from hyprland.lua (1 line)"
+            log_ok "${BRAND_DISPLAY_NAME} startup loaded from hyprland.lua (1 line)"
             ;;
         *)
             log_warn "Unknown config type '$CONFIG_TYPE' — skipping Hyprland config update."
@@ -516,12 +480,12 @@ else
     esac
 fi
 
-step 6 "Brain Shell Config"
+step 6 "${BRAND_DISPLAY_NAME} Config"
 
-USER_DATA="$HOME/.config/Brain_Shell/src/user_data"
+USER_DATA="$CFG_DIR/src/user_data"
 # Pre-generate default colors to prevent unstyled first boot
-mkdir -p "$HOME/.config/Brain_Shell/matugen"
-(cd "$REPO_DIR" && matugen image "src/assets/wallpapers/brain-shell-default-0.png" -c "src/config/matugen.toml" -m dark --source-color-index 0 --type scheme-content >/dev/null 2>&1 || true)
+mkdir -p "$CFG_DIR/matugen"
+(cd "$REPO_DIR" && matugen image "src/assets/wallpapers/${BRAND_SLUG}-default-0.png" -c "src/config/matugen.toml" -m dark --source-color-index 0 --type scheme-content >/dev/null 2>&1 || true)
 
 mkdir -p "$USER_DATA" \
          "$HOME/.config/hypr/shaders" \
@@ -540,17 +504,15 @@ else
     log_info "hyprlock.conf already exists — not overwritten"
 fi
 
-printf '{"configProvider": "%s"}\n' "$CONFIG_TYPE" > "$USER_DATA/config_Provider.json"
 if [[ ! -f "$USER_DATA/keybinds.json" ]]; then
     printf '{}\n' > "$USER_DATA/keybinds.json"
 fi
 
 log_ok "Config dirs created"
-log_ok "config_Provider.json  →  $CONFIG_TYPE"
 
 log_info "Initializing cache directories..."
-mkdir -p "$HOME/.cache/brain-shell"
-touch "$HOME/.cache/brain-shell/colors.json"
+mkdir -p "$HOME/.cache/$BRAND_SLUG"
+touch "$HOME/.cache/$BRAND_SLUG/colors.json"
 mkdir -p "$HOME/Pictures/Wallpapers"
 cp -n -r "$REPO_DIR/src/assets/wallpapers"/* "$HOME/Pictures/Wallpapers/" 2>/dev/null || true
 
@@ -560,14 +522,20 @@ log_ok "Cache directories initialized"
 echo ""
 log_info "Checking keybind conflicts against active Hyprland session..."
 
-python3 << 'PYEOF' || log_warn "Keybind check skipped (Python error or no Hyprland session)."
+BRAND_DISPLAY_NAME="$BRAND_DISPLAY_NAME" BRAND_DIR_NAME="$BRAND_DIR_NAME" BRAND_SLUG="$BRAND_SLUG" \
+KB_LUA="$KB_LUA" python3 << 'PYEOF' || log_warn "Keybind check skipped (Python error or no Hyprland session)."
 import subprocess, json, os, sys, re
+
+BRAND_NAME = os.environ["BRAND_DISPLAY_NAME"]
+CFG_DIR = os.path.expanduser("~/.config/" + os.environ["BRAND_DIR_NAME"])
+# Lowercase markers identifying the shell's own binds
+MARKERS = [BRAND_NAME.lower(), os.environ["BRAND_DIR_NAME"].lower(), os.environ["BRAND_SLUG"].lower()]
 
 DEFAULTS = {
     "dashboard-home":      {"mods": "SUPER",        "key": "D",      "label": "Dashboard: Home"},
     "dashboard-stats":     {"mods": "CTRL + SHIFT", "key": "ESCAPE", "label": "Dashboard: System"},
     "dashboard-kanban":    {"mods": "SUPER",        "key": "Z",      "label": "Dashboard: Tasks"},
-    "dashboard-launcher":  {"mods": "SUPER",        "key": "Q",      "label": "Dashboard: Apps"},
+    "launcher":            {"mods": "SUPER",        "key": "Q",      "label": "App Launcher"},
     "dashboard-config":    {"mods": "SUPER",        "key": "C",      "label": "Dashboard: Config"},
     "PowerMenu-toggle":    {"mods": "SUPER",        "key": "ESCAPE", "label": "Power Menu"},
     "notification-toggle": {"mods": "SUPER",        "key": "N",      "label": "Notifications"},
@@ -603,7 +571,7 @@ except Exception:
     sys.exit(0)
 
 bs_lua_binds = []
-kb_lua = os.path.expanduser("~/.config/Brain_Shell/Brain_ShellKeybinds.lua")
+kb_lua = os.environ["KB_LUA"]
 if os.path.isfile(kb_lua):
     try:
         with open(kb_lua) as f:
@@ -625,14 +593,10 @@ for i, hb in enumerate(hypr_binds):
     arg = hb.get("arg", "")
     hb_desc = hb.get("description", "")
 
-    if "qs ipc" in arg or "quickshell ipc" in arg or "brain_shell" in arg.lower() or "brain-shell" in arg.lower():
+    if "qs ipc" in arg or "quickshell ipc" in arg or any(m in arg.lower() for m in MARKERS):
         consumed_bind_indices.add(i)
         continue
-    if "brain shell" in hb_desc.lower() or "brain_shell" in hb_desc.lower() or "brain-shell" in hb_desc.lower():
-        consumed_bind_indices.add(i)
-        continue
-
-    if desc == "__lua" and ("brain shell" in hb_desc.lower() or "brain-shell" in hb_desc.lower()):
+    if any(m in hb_desc.lower() for m in MARKERS):
         consumed_bind_indices.add(i)
         continue
 
@@ -670,7 +634,7 @@ for action, info in conflicts.items():
     print(f"    {'':24}  already used by: {info['used_by']}\n")
     unbound[action] = {"mods": "", "key": ""}
 
-config_path = os.path.expanduser("~/.config/Brain_Shell/src/user_data/keybinds.json")
+config_path = os.path.join(CFG_DIR, "src/user_data/keybinds.json")
 existing = {}
 if os.path.isfile(config_path):
     try:
@@ -683,9 +647,8 @@ os.makedirs(os.path.dirname(config_path), exist_ok=True)
 with open(config_path, "w") as f:
     json.dump(existing, f, indent=2)
 
-lua_path = os.path.expanduser("~/.config/Brain_Shell/Brain_ShellKeybinds.lua")
-conf_path = os.path.expanduser("~/.config/Brain_Shell/Brain_ShellKeybinds.conf")
-for p in [lua_path, conf_path]:
+lua_path = os.environ["KB_LUA"]
+for p in [lua_path]:
     if os.path.isfile(p):
         with open(p) as f: lines = f.readlines()
         with open(p, "w") as f:
@@ -693,7 +656,7 @@ for p in [lua_path, conf_path]:
                 if not any(f"call {a} toggle" in line for a in conflicts):
                     f.write(line)
 
-print("  \033[1;33m⚠\033[0m  Conflicting binds left unbound in Brain Shell.")
+print("  \033[1;33m⚠\033[0m  Conflicting binds left unbound in " + BRAND_NAME + ".")
 print("       Re-assign them: Dashboard  →  Config  →  Keybinds\n")
 PYEOF
 
@@ -755,5 +718,4 @@ if [[ -f "/tmp/bs_keybind_skipped" ]]; then
     echo ""
 fi
 
-touch "$HOME/.config/Brain_Shell/.v0.2.0_migrated"
 exit 0

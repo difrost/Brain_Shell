@@ -1,4 +1,5 @@
 {
+  # Must stay a string literal (flake requirement) — update when rebranding.
   description = "Brain Shell - Modular session shell for Hyprland";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
@@ -6,7 +7,9 @@
   outputs =
     { self, nixpkgs }:
     let
-      # Brain Shell only targets Linux (Wayland/Hyprland requirement).
+      brand = import ./nix/brand.nix;
+
+      # Only targets Linux (Wayland/Hyprland requirement).
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -26,11 +29,14 @@
     {
       packages = forAllSystems (
         { pkgs, ... }:
-        rec {
-          brain-shell = pkgs.callPackage ./nix/package.nix {
+        let
+          pkg = pkgs.callPackage ./nix/package.nix {
             runtimeDeps = import ./nix/deps.nix pkgs;
           };
-          default = brain-shell;
+        in
+        {
+          ${brand.slug} = pkg;
+          default = pkg;
         }
       );
 
@@ -39,12 +45,12 @@
         let
           app = {
             type = "app";
-            program = "${self.packages.${system}.default}/bin/brain-shell";
+            program = "${self.packages.${system}.default}/bin/${brand.slug}";
           };
         in
         {
           default = app;
-          brain-shell = app;
+          ${brand.slug} = app;
         }
       );
 
@@ -57,7 +63,7 @@
             ];
             shellHook = ''
               export QT_QPA_PLATFORMTHEME=qt6ct
-              export BRAIN_SHELL_CONFIG_DIR="$HOME/.config/Brain_Shell"
+              export ${brand.envPrefix}CONFIG_DIR="$HOME/.config/${brand.dirName}"
             '';
           };
         }
@@ -66,13 +72,13 @@
       formatter = forAllSystems ({ pkgs, ... }: pkgs.nixfmt-rfc-style);
 
       overlays.default = final: _prev: {
-        brain-shell = self.packages.${final.stdenv.hostPlatform.system}.default;
+        ${brand.slug} = self.packages.${final.stdenv.hostPlatform.system}.default;
       };
 
       nixosModules.default = import ./nix/modules/nixos.nix self;
       homeManagerModules = {
         default = import ./nix/modules/home-manager.nix self;
-        brain-shell = import ./nix/modules/home-manager.nix self;
+        ${brand.slug} = import ./nix/modules/home-manager.nix self;
       };
     };
 }

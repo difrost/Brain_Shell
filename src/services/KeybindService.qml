@@ -21,14 +21,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
+import "../components"
 
 QtObject {
     id: root
 
     readonly property string _shellDir: Paths.installDir
     readonly property string _configDir: Paths.configDir
-    readonly property string _luaPath:  _configDir + "/Brain_ShellKeybinds.lua"
-    readonly property string _confPath: _configDir + "/Brain_ShellKeybinds.conf"
+    readonly property string _luaPath:  _configDir + "/" + Brand.keybindFile + ".lua"
     readonly property string _jsonPath: Paths.userDataDir + "/keybinds.json"
 
     // ── Capture gate ──────────────────────────────────────────────────────────
@@ -40,10 +40,10 @@ QtObject {
 
     // ── Defaults ──────────────────────────────────────────────────────────────
     readonly property var _defaults: ({
-        "dashboard-home":     { mods: "SUPER",        key: "D",      label: "Dashboard: System",    group: "Dashboard"      },
-        "dashboard-stats":    { mods: "CTRL + SHIFT",  key: "ESCAPE", label: "Dashboard: Home",      group: "Dashboard"      },
+        "dashboard-home":     { mods: "SUPER",        key: "D",      label: "Dashboard: Home",      group: "Dashboard"      },
+        "dashboard-stats":    { mods: "CTRL + SHIFT",  key: "ESCAPE", label: "Dashboard: System",    group: "Dashboard"      },
         "dashboard-kanban":   { mods: "SUPER",        key: "Z",      label: "Dashboard: Tasks",     group: "Dashboard"      },
-        "dashboard-launcher": { mods: "SUPER",        key: "Q",      label: "Dashboard: Apps",      group: "Dashboard"      },
+        "launcher":           { mods: "SUPER",        key: "Q",      label: "App Launcher",         group: "Popups"         },
         "dashboard-config":   { mods: "SUPER",        key: "C",      label: "Dashboard: Config",    group: "Dashboard"      },
         "PowerMenu-toggle":   { mods: "SUPER",        key: "ESCAPE", label: "Power Menu",            group: "Popups"         },
         "notification-toggle":{ mods: "SUPER",        key: "N",      label: "Notifications",        group: "Popups"         },
@@ -69,7 +69,9 @@ QtObject {
     property var _hyprBinds: []
 
     property var _hyprBindsProc: Process {
-        command: ["python3", Paths.installDir + "/src/scripts/hypr_binds.py"]
+        // Brand markers let the script skip the shell's own binds.
+        command: ["python3", Paths.installDir + "/src/scripts/hypr_binds.py",
+                  Brand.slug, Brand.dirName, Brand.displayName]
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
@@ -151,8 +153,8 @@ QtObject {
             var b = root._hyprBinds[i]
             if (b.submap !== "") continue  // ignore submaps
             if (b.mouse)         continue  // ignore mouse binds
-            if (b.arg && (b.arg.indexOf("qs ipc") >= 0 || b.arg.indexOf("quickshell ipc") >= 0 || b.arg.indexOf("brain-shell ipc") >= 0)) continue // standard shell binds
-            if (b.description && b.description.toLowerCase().indexOf("brain shell") >= 0) continue // modular lua binds
+            if (b.arg && (b.arg.indexOf("qs ipc") >= 0 || b.arg.indexOf("quickshell ipc") >= 0 || b.arg.indexOf(Brand.cliCommand + " ipc") >= 0)) continue // standard shell binds
+            if (b.description && b.description.toLowerCase().indexOf(Brand.displayName.toLowerCase()) >= 0) continue // modular lua binds
             
             if (b.modmask === mask && (b.key || "").toLowerCase() === k) {
                 if (b.description && b.description.trim() !== "") return b.description
@@ -215,22 +217,31 @@ QtObject {
     }
 
     // ── Load ──────────────────────────────────────────────────────────────────
-    property var _loadProc: Process {
-        command: ["bash", "-c",
-            "[ -f '" + root._jsonPath + "' ] && cat '" + root._jsonPath + "' || echo '{}'"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var merged = {}
-                var defs   = root._defaults
-                var dkeys  = Object.keys(defs)
-                for (var i = 0; i < dkeys.length; i++) {
-                    var dk = dkeys[i]
-                    merged[dk] = { mods: defs[dk].mods, key: defs[dk].key,
-                                   label: defs[dk].label, group: defs[dk].group }
+    // keybinds.json (overrides only) and the generated Lua binds file, both
+    // written atomically.
+    property bool _bindsLoaded: false
+    property var _jsonStore: JsonStore {
+        path: root._jsonPath
+        onLoaded: root._applyLoaded(text())
+        onLoadFailed: function(error) { root._applyLoaded("{}") }
+    }
+    property var _luaStore: JsonStore { path: root._luaPath; debounce: 0 }
+
+    function _applyLoaded(raw) {
+        if (root._bindsLoaded) return
+        root._bindsLoaded = true
+        var merged = {}
+        var defs   = root._defaults
+        var dkeys  = Object.keys(defs)
+        for (var i = 0; i < dkeys.length; i++) {
+            var dk = dkeys[i]
+            merged[dk] = { mods: defs[dk].mods, key: defs[dk].key,
+                           label: defs[dk].label, group: defs[dk].group }
                 }
                 try {
-                    var saved = JSON.parse(text.trim())
+                    var saved = JSON.parse(raw.trim() || "{}")
+                    // The launcher used to be the dashboard's Apps page.
+                    if (saved["dashboard-launcher"] && !saved["launcher"]) saved["launcher"] = saved["dashboard-launcher"]
                     var sk = Object.keys(saved)
                     for (var j = 0; j < sk.length; j++) {
                         var s = sk[j]
@@ -241,8 +252,6 @@ QtObject {
                 } catch(e) {}
                 root.keybinds = merged
                 root._writeFiles()
-            }
-        }
     }
 
     // ── Save / Reload ─────────────────────────────────────────────────────────
@@ -258,16 +267,10 @@ QtObject {
             if (b.mods !== defs[k].mods || b.key !== defs[k].key)
                 out[k] = { mods: b.mods, key: b.key }
         }
-        var json = JSON.stringify(out, null, 2)
-        _saveProc.command = ["bash", "-c",
-            "mkdir -p \"$(dirname '" + root._jsonPath + "')\" && " +
-            "printf '%s' '" + json.replace(/'/g, "'\\''") + "' > '" + root._jsonPath + "'"]
-        _saveProc.running = false
-        _saveProc.running = true
+        root._jsonStore.save(JSON.stringify(out, null, 2))
         root._writeFiles()
     }
 
-    property var _saveProc: Process { command: []; running: false }
 
     property var _reloadProc: Process {
         command: ["hyprctl", "reload"]
@@ -329,21 +332,12 @@ QtObject {
     }
 
     // ── File generation ───────────────────────────────────────────────────────
-    property var _writeProc: Process { command: []; running: false }
 
+    // Writes the generated Lua binds (Lua configs only). The content is
+    // passed as $2 and written verbatim, so backslashes and quotes in labels
+    // survive unchanged.
     function _writeFiles() {
-        var lua = _genLua()
-        var conf = _genConf()
-        var le  = lua.replace(/\\/g, "\\\\").replace(/'/g, "'\\''")
-        var ce  = conf.replace(/\\/g, "\\\\").replace(/'/g, "'\\''")
-        
-        // Write both files so the user has them regardless of what they switch to
-        _writeProc.command = ["bash", "-c",
-            "printf '%s' '" + le + "' > '" + root._luaPath + "' && " +
-            "printf '%s' '" + ce + "' > '" + root._confPath + "'"]
-            
-        _writeProc.running = false
-        _writeProc.running = true
+        root._luaStore.save(_genLua())
     }
 
     function _grouped() {
@@ -366,7 +360,7 @@ QtObject {
         
         var lines = [
             "-- ==============================================================================",
-            "-- Brain Shell Keybinds",
+            "-- " + Brand.displayName + " Keybinds",
             "-- Auto-generated by Quickshell. Do not edit manually.",
             "-- ==============================================================================",
             ""
@@ -378,12 +372,12 @@ QtObject {
         }
 
         lines.push("-- ==============================================================================")
-        lines.push("-- BrainShell Capture Submap (Disables all normal binds during recording)")
+        lines.push("-- Capture Submap (Disables all normal binds during recording)")
         lines.push("-- ==============================================================================")
-        lines.push("hl.define_submap(\"BrainShell_clean\", function()")
+        lines.push("hl.define_submap(\"" + Brand.submapClean + "\", function()")
         lines.push("    -- Emergency exit in case the shell crashes during capture")
         lines.push("    hl.bind(\"CTRL + ESCAPE\", function()")
-        lines.push("        hl.dispatch(hl.dsp.exec_cmd(\"notify-send 'BrainShell' 'Emergency Exit: Keybinds re-enabled.'\"))")
+        lines.push("        hl.dispatch(hl.dsp.exec_cmd(\"notify-send '" + Brand.displayName + "' 'Emergency Exit: Keybinds re-enabled.'\"))")
         lines.push("        hl.dispatch(hl.dsp.submap(\"reset\"))")
         lines.push("    end, { description = \"Emergency return to global submap\" })")
         lines.push("end)")
@@ -405,10 +399,10 @@ QtObject {
                     : ((e.mods !== "") ? (e.mods + " + " + e.key) : e.key)
                 var descLabel = (e.label || e.k).replace(/"/g, "\\\"")
                 var opts = isModOnly
-                    ? "{ description = \"Brain Shell: " + descLabel + "\", release = true }"
-                    : "{ description = \"Brain Shell: " + descLabel + "\" }"
+                    ? "{ description = \"" + Brand.bindDescPrefix + descLabel + "\", release = true }"
+                    : "{ description = \"" + Brand.bindDescPrefix + descLabel + "\" }"
                 var execCmd = Paths.isNix
-                    ? ("hl.dsp.exec_cmd(\"brain-shell ipc call " + e.k + " toggle\")")
+                    ? ("hl.dsp.exec_cmd(\"" + Brand.cliCommand + " ipc call " + e.k + " toggle\")")
                     : ("hl.dsp.exec_cmd(\"qs ipc -p \" .. shell .. \" call " + e.k + " toggle\")")
                 lines.push("hl.bind(\"" + luaBindStr + "\", " + execCmd + ", " + opts + ")")
             }
@@ -417,49 +411,5 @@ QtObject {
         return lines.join("\n")
     }
 
-    function _genConf() {
-        var data = _grouped()
-        
-        var lines = [
-            "# ==============================================================================",
-            "# Brain Shell Keybinds",
-            "# Auto-generated by Quickshell. Do not edit manually.",
-            "# ==============================================================================",
-            "",
-            "# ==============================================================================",
-            "# BrainShell Capture Submap (Disables all normal binds during recording)",
-            "# ==============================================================================",
-            "submap = BrainShell_clean",
-            "bind = CTRL, ESCAPE, exec, notify-send 'BrainShell' 'Emergency Exit: Keybinds re-enabled.'",
-            "bind = CTRL, ESCAPE, submap, reset",
-            "submap = reset",
-            "",
-            "# ==============================================================================",
-            "# User Defined Bindings",
-            "# ==============================================================================",
-            ""
-        ]
-        
-        for (var gi = 0; gi < data.order.length; gi++) {
-            var g = data.order[gi]
-            lines.push("# " + g)
-            var entries = data.groups[g]
-            for (var ei = 0; ei < entries.length; ei++) {
-                var e = entries[ei]
-                var isModOnly = (e.mods === "" && root._isModKey(e.key))
-                var confMods = isModOnly
-                    ? root._modForModKey(e.key)
-                    : e.mods.replace(/\s*\+\s*/g, " ")
-                var bindDirective = isModOnly ? "bindr" : "bind"
-                var cmd = Paths.isNix
-                    ? ("brain-shell ipc call " + e.k + " toggle")
-                    : ("qs ipc -p " + root._shellDir + " call " + e.k + " toggle")
-                lines.push(bindDirective + " = " + confMods + ", " + e.key + ", exec, " + cmd)
-            }
-            lines.push("")
-        }
-        return lines.join("\n")
-    }
 
-    Component.onCompleted: _loadProc.running = true
 }

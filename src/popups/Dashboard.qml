@@ -19,9 +19,10 @@
 import QtQuick
 import Quickshell
 import "../components"
-import "dashboard_tabs"
-import "dashboard_tabs/stats"
-import '../services/'
+import "../cards/home"   as Home
+import "../cards/system" as System
+import "../cards/tasks"  as Tasks
+import "../cards/config" as Config
 import "../"
 
 // Dashboard — PanelWindow required for TextInput keyboard focus on Wayland.
@@ -34,7 +35,7 @@ import "../"
 Item {
     id: root
     Keys.onEscapePressed: if (!Popups.colorPickerActive) SurfaceState.close()
-    onOpacityChanged: { if (opacity === 1 && Popups.dashboardPage !== "launcher") forceActiveFocus() }
+    onOpacityChanged: { if (opacity === 1) forceActiveFocus() }
 
     property var screen
 
@@ -47,17 +48,9 @@ Item {
 
     property string page: Popups.dashboardPage
 
-    // ── Per-page content widths ───────────────────────────────────────────────
-    readonly property var _pageWidths: ({
-        "home":     900,
-        "stats":    900,
-        "kanban":   900,
-        "launcher": 560,
-        "config":   900
-    })
-
+    // ── Per-page content widths (from the Pages registry) ─────────────────────
     function _applyPageWidth(p) {
-        Popups.dashboardPageWidth = _pageWidths[p] ?? 900
+        Popups.dashboardPageWidth = Pages.widthOf(p)
     }
 
     onPageChanged: _applyPageWidth(page)
@@ -119,13 +112,7 @@ Item {
                     orientation: "horizontal"
                     width:       parent.width
                     currentPage: root.page
-                    model: [
-                        { key: "home",     icon: "󰋜", label: "Home"   },
-                        { key: "stats",    icon: "󰻠", label: "System" },
-                        { key: "kanban",   icon: "󰄬", label: "Tasks"  },
-                        { key: "launcher", icon: "󱓞", label: "Apps"   },
-                        { key: "config",   icon: "󰒓", label: "Config" },
-                    ]
+                    model: Pages.tabs
                     onPageChanged: function(key) { Popups.dashboardPage = key }
                 }
 
@@ -138,7 +125,7 @@ Item {
                     width:  parent.width
                     height: parent.height - tabBar.height
                     
-                    property int pageIdx: Math.max(0, ["home", "stats", "kanban", "launcher", "config"].indexOf(root.page))
+                    property int pageIdx: Math.max(0, Pages.indexOf(root.page))
                     
                     property int oldIdx: pageIdx
                     property int newIdx: pageIdx
@@ -163,8 +150,20 @@ Item {
                     }
 
                     component SlidePage: Item {
+                        id: slide
                         property int myIdx
                         property bool isCurrent: myIdx === pageArea.pageIdx
+                        // The page is created the first time it is shown, then kept.
+                        property Component page
+                        property bool _loaded: false
+                        readonly property bool _wanted: isCurrent && Popups.dashboardOpen
+                        on_WantedChanged: if (_wanted) _loaded = true
+                        Component.onCompleted: if (_wanted) _loaded = true
+                        Loader {
+                            anchors.fill: parent
+                            active: slide._loaded
+                            sourceComponent: slide.page
+                        }
                         property real parallaxFactor: Anim.style === "parallax" ? 0.3 : 1.0
                         
                         property bool isIncoming: myIdx === pageArea.newIdx
@@ -212,43 +211,23 @@ Item {
                     }
 
                     SlidePage {
-                        myIdx: 0
-                        DashHome { 
-                            anchors.fill: parent 
-                            localScale:   root.localScale
-                        }
+                        myIdx: Pages.indexOf("home")
+                        page: Component { Home.View { localScale: root.localScale } }
                     }
 
                     SlidePage {
-                        myIdx: 1
-                        DashStats { 
-                            anchors.fill: parent 
-                            localScale:   root.localScale
-                        }
+                        myIdx: Pages.indexOf("stats")
+                        page: Component { System.View { localScale: root.localScale } }
                     }
 
                     SlidePage {
-                        myIdx: 2
-                        KanbanBoard { 
-                            anchors.fill: parent 
-                            localScale:   root.localScale
-                        }
+                        myIdx: Pages.indexOf("kanban")
+                        page: Component { Tasks.View { localScale: root.localScale } }
                     }
 
                     SlidePage {
-                        myIdx: 3
-                        AppLauncher { 
-                            anchors.fill: parent 
-                            localScale:   root.localScale
-                        }
-                    }
-
-                    SlidePage {
-                        myIdx: 4
-                        ShellConfig { 
-                            anchors.fill: parent 
-                            localScale:   root.localScale
-                        }
+                        myIdx: Pages.indexOf("config")
+                        page: Component { Config.View { localScale: root.localScale } }
                     }
 
                     Keys.onEscapePressed: if (!Popups.colorPickerActive) SurfaceState.close()

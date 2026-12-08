@@ -20,9 +20,11 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Io
 import "../"
 import "../components"
 import "../services"
+import "../launcher"
 import Quickshell.Services.Pipewire
 
 // The new unified root for the morphing UI
@@ -30,20 +32,48 @@ ShellRoot {
     id: screenRoot
     
     property var _keybinds: KeybindService
-    property var _updater:  UpdateService
     property var _ipc:      IpcManager
-    property var _migrator: MigrationService
-    
+    property var _hypr:     HyprService
+    property var _bt:       BluetoothService   // keeps ShellState.btPowered/btConnected live
+    property var _net:      NetworkService
+    property var _vpn:      VpnService         // bar VPN indicator state
+    property var _hotspot:  HotspotService     // ShellState.hotspot at startup
 
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (event.name === "configreloaded") {
-                PrefsService.updateHyprlandBlur()
-                WallpaperService.updateBorders()
-                ShellState.applyZeroGaps()
-            }
+            // HyprService re-applies gaps, blur and border colour itself.
+            if (event.name === "configreloaded") screenRoot._checkHyprlandLua()
         }
+    }
+
+    // ── Platform guard ────────────────────────────────────────────────────────
+    // Supported platform: Quickshell >= 0.3, Qt >= 6.6, Hyprland with a Lua
+    // config. Unsupported setups get a log line and a critical notification.
+    property bool _luaWarned: false
+
+    Process { id: guardNotify; running: false }
+
+    function _platformWarn(title, body) {
+        console.warn("[platform] " + title + ": " + body)
+        guardNotify.command = ["notify-send", "-u", "critical", "-a", Brand.displayName, title, body]
+        guardNotify.running = true
+    }
+
+    // Hyprland.usingLua is false until the Hyprland module has initialized,
+    // so this only runs after the boot guard and on config reloads.
+    function _checkHyprlandLua() {
+        if (_luaWarned || !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) return
+        if (Hyprland.usingLua === false) {
+            _luaWarned = true
+            _platformWarn("Unsupported Hyprland config",
+                Brand.displayName + " requires Hyprland with a Lua config (~/.config/hypr/hyprland.lua). Hyprlang (hyprland.conf) is not supported.")
+        }
+    }
+
+    Component.onCompleted: {
+        if (typeof Quickshell.hasVersion !== "function" || !Quickshell.hasVersion(0, 3))
+            _platformWarn("Unsupported Quickshell", Brand.displayName + " requires Quickshell 0.3 or newer.")
     }
 
     // ── OSD Triggers ──────────────────────────────────────────────────────────
@@ -53,7 +83,10 @@ ShellRoot {
         interval: 3000
         running: true
         repeat: false
-        onTriggered: screenRoot._isBooting = false
+        onTriggered: {
+            screenRoot._isBooting = false
+            screenRoot._checkHyprlandLua()
+        }
     }
 
     Timer {
@@ -90,6 +123,20 @@ ShellRoot {
         function onMutedChanged() { _triggerOsd() }
     }
 
+    // Standalone app launcher: one window, on the focused monitor, created
+    // only while open (IPC "launcher toggle").
+    LazyLoader {
+        active: LauncherState.open
+        LauncherWindow {
+            screen: {
+                var name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+                var ss = Quickshell.screens
+                for (var i = 0; i < ss.length; i++) if (ss[i].name === name) return ss[i]
+                return ss.length > 0 ? ss[0] : null
+            }
+        }
+    }
+
     Variants {
         model: Quickshell.screens
         
@@ -119,8 +166,6 @@ ShellRoot {
                 }
                 
                 ConfirmDialog { screen: modelData }
-                UpdatePopup { screen: modelData }
-                MigrationOverlay { screen: modelData }
             }
         }
     }

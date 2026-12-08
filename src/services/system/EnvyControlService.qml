@@ -41,6 +41,7 @@ QtObject {
 
     property string currentMode: "integrated"
     property bool available: false
+    property bool busy: false
 
     property var _checkProc: Process {
         command: ["sh", "-c", "command -v envycontrol"]

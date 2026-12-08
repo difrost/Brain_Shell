@@ -127,10 +127,10 @@ QtObject {
         root.busy = true
 
         var gov = (profile === "performance") ? "performance" : "powersave"
-        _setProc.command = [
-            "sh", "-c",
-            "echo " + gov + " | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"
-        ]
+        // Writing the governor needs root; pkexec prompts via polkit.
+        _setProc.command = ["pkexec", "sh", "-c",
+            "echo \"$1\" | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor >/dev/null",
+            "_", gov]
         _setProc.running = false
         _setProc.running = true
     }

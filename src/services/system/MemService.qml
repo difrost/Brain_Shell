@@ -19,7 +19,7 @@
 import QtQuick
 import Quickshell.Io
 
-// Reads /proc/meminfo every 2s via cat (FileView can't read virtual fs).
+// Reads /proc/meminfo every 2s in-process via FileView.reload().
 // Exposes:
 //   real usagePercent   — 0.0 to 100.0
 //   real usedGb
@@ -37,12 +37,10 @@ QtObject {
     property string usedStr:    "—"
     property string totalStr:   "—"
 
-    property var _proc: Process {
-        command: ["cat", "/proc/meminfo"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: root._parse(text)
-        }
+    // Read in-process; /proc has no inotify, so the timer calls reload().
+    property var _file: FileView {
+        path: "/proc/meminfo"
+        onLoaded: root._parse(text())
     }
 
     property var _timer: Timer {
@@ -50,8 +48,7 @@ QtObject {
         running:  root.active
         repeat:   true
         onTriggered: {
-            _proc.running = false
-            _proc.running = true
+            root._file.reload()
         }
     }
 
@@ -74,6 +71,6 @@ QtObject {
     }
 
     Component.onCompleted: {
-        _proc.running = true
+        root._file.reload()
     }
 }

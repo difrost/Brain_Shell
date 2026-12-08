@@ -21,7 +21,7 @@ import Quickshell.Io
 import "../"
 
 // ============================================================
-// ColorsLoader — watches ~/.config/Brain_Shell/matugen/colors.json
+// ColorsLoader — watches <Paths.configDir>/matugen/colors.json
 // and exposes parsed color properties.
 // ============================================================
 
@@ -42,21 +42,10 @@ QtObject {
     // ── File watcher ──────────────────────────────────────────────────────────
     property var _file: FileView {
         id: colorsFile
+        path: Paths.configDir + "/matugen/colors.json"
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root._parse(colorsFile.text())
-    }
-
-    property var _homeProc: Process {
-        command: ["bash", "-c", "echo $HOME"]
-        running: true
-        stdout: SplitParser {
-            onRead: function(line) {
-                var h = line.trim()
-                if (h !== "")
-                    colorsFile.path = Paths.configDir + "/matugen/colors.json"
-            }
-        }
     }
 
     // ── Parser ────────────────────────────────────────────────────────────────

@@ -46,36 +46,54 @@ NotificationServer {
         onTriggered: root._ready = true
     }
     
+    // Expiry timer template (compiled once instead of per notification).
+    property Component _expireTimer: Component {
+        Timer { running: true; repeat: false }
+    }
+
+    // Upper bound for the history; the oldest notifications are dismissed.
+    readonly property int maxNotifications: 200
+
     onNotification: function(n) {
         n.tracked = true
 
-        if (root.list.includes(n)) return 
+        if (root.list.includes(n)) return
 
-        root.list = [n, ...root.list]
-        
+        // Connect before any early return: notifications received during DND
+        // must still leave the list when they are closed or dismissed.
+        n.onClosed.connect(function() {
+            root.list = root.list.filter(function(x) { return x !== n })
+        })
+
+        var next = [n, ...root.list]
+        if (next.length > root.maxNotifications) {
+            var dropped = next.slice(root.maxNotifications)
+            next = next.slice(0, root.maxNotifications)
+            for (var i = 0; i < dropped.length; i++) dropped[i].dismiss()
+        }
+        root.list = next
+
         if (ShellState.dnd) return
-        
+
         if (root._ready) {
             root.notificationAdded(n)
         }
 
-         n.onClosed.connect(function() {
-            root.list = root.list.filter(function(x) { return x !== n })
-        })
-
         if (n.expireTimeout > 0) {
             var ms = Math.round(n.expireTimeout < 1000 ? n.expireTimeout * 1000 : n.expireTimeout)
-            var timer = Qt.createQmlObject('import QtQuick; Timer { interval: ' + ms + '; running: true; repeat: false }', root)
-            timer.triggered.connect(function() {
-                if (n && n.tracked) {
-                    n.expire()
-                }
-                timer.destroy()
-            })
-            n.onClosed.connect(function() {
+            var timer = root._expireTimer.createObject(root, { interval: ms })
+            var done = false
+            var cleanup = function() {
+                if (done) return
+                done = true
                 timer.stop()
                 timer.destroy()
+            }
+            timer.triggered.connect(function() {
+                if (n && n.tracked) n.expire()
+                cleanup()
             })
+            n.onClosed.connect(cleanup)
         }
     }
 

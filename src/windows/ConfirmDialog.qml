@@ -93,9 +93,7 @@ PanelWindow {
     function confirm() {
         const powerScript = Paths.installDir + "/src/scripts/PowerControl.sh"
         const gfxScript   = Paths.installDir + "/src/scripts/GfxSwitch.sh"
-        const restartQs = Paths.isNix
-            ? "nohup bash -c 'sleep 0.3; if systemctl --user is-active brain-shell.service &>/dev/null; then systemctl --user restart brain-shell.service; else pkill -x quickshell 2>/dev/null; sleep 0.3; brain-shell; fi' >/dev/null 2>&1 &"
-            : "nohup bash -c 'sleep 0.3; pkill -x quickshell 2>/dev/null; pkill -x qs 2>/dev/null; sleep 0.3; if command -v qs &>/dev/null; then qs -p \"" + Paths.installDir + "\"; else quickshell -p \"" + Paths.installDir + "\"; fi' >/dev/null 2>&1 &"
+        const restartQs = Paths.restartCommand
 
         Popups.actionConfirmed(Popups.confirmAction)
 
@@ -127,37 +125,37 @@ PanelWindow {
                 break
             case "reset_shell":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm '" + ShellState.userDataDir + "/shell_prefs.json' && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -f \"$1\" && " + restartQs, "_", ShellState.userDataDir + "/shell_prefs.json"]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "reset_wallpaper":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm '" + ShellState.userDataDir + "/wallpaper.json' && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -f \"$1\" && " + restartQs, "_", ShellState.userDataDir + "/wallpaper.json"]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "clear_tasks":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm '" + ShellState.userDataDir + "/tasks.json' && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -f \"$1\" && " + restartQs, "_", ShellState.userDataDir + "/tasks.json"]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "wipe_cliphist":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm '" + ShellState.userDataDir + "/clipboard_pins.json' && cliphist wipe && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -f \"$1\" && cliphist wipe && " + restartQs, "_", ShellState.userDataDir + "/clipboard_pins.json"]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "clear_frecency":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm '" + ShellState.userDataDir + "/app_frecency.json' && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -f \"$1\" && " + restartQs, "_", ShellState.userDataDir + "/app_frecency.json"]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "clear_cache":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm -rf ~/.cache/quickshell/* && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -rf ~/.cache/quickshell/* && " + restartQs]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "factory_reset":
                 Popups.cancelConfirm()
-                proc.pendingCmd = ["bash", "-c", "rm -rf '" + ShellState.userDataDir + "'/*.json && " + restartQs]
+                proc.pendingCmd = ["bash", "-c", "rm -f \"$1\"/*.json && " + restartQs, "_", ShellState.userDataDir]  // shell-safe: restartQs is Paths.restartCommand (constant); data via $1
                 proc.running = true
                 break
             case "gpu-switch-envy":
@@ -182,13 +180,7 @@ PanelWindow {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: {
-                if (!Popups.confirmRunning) {
-                    if (Popups.confirmCancelAction !== "quit") {
-                        root.cancel()
-                    }
-                }
-            }
+            onClicked: root.cancel()
         }
     }
 
@@ -267,16 +259,7 @@ PanelWindow {
                     }
 
                     HoverHandler { id: cancelHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea { 
-                        anchors.fill: parent; 
-                        onClicked: {
-                            if (Popups.confirmCancelAction === "quit") {
-                                Qt.quit()
-                            } else {
-                                root.cancel()
-                            }
-                        }
-                    }
+                    MouseArea { anchors.fill: parent; onClicked: root.cancel() }
                 }
 
                 Rectangle {
@@ -403,12 +386,6 @@ PanelWindow {
         anchors.fill: parent
         focus: root.visible
         Keys.onReturnPressed: root.confirm()
-        Keys.onEscapePressed: {
-            if (Popups.confirmCancelAction === "quit") {
-                Qt.quit()
-            } else {
-                root.cancel()
-            }
-        }
+        Keys.onEscapePressed: root.cancel()
     }
 }

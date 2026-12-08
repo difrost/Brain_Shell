@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -20,46 +21,65 @@ pragma Singleton
 import QtQuick
 import Quickshell.Io
 import Quickshell
+import Quickshell.Networking
 import "../state"
 
+// Network status for the bar and popups.
+// - Wi-Fi (radio, SSID, signal): Quickshell.Networking, event-driven.
+// - Ethernet + NetworkManager connectivity: one nmcli call every 3 s
+//   (not exposed by the 0.3 Networking module).
+// Bluetooth lives in BluetoothService.
 QtObject {
     id: root
 
-    property int signal: 0
-    property bool ethernet: false
+    // ── Wi-Fi ─────────────────────────────────────────────────────────────────
+    readonly property bool wifiEnabled: Networking.wifiEnabled
+    readonly property var  wifiDevice: {
+        var devs = Networking.devices.values
+        for (var i = 0; i < devs.length; i++)
+            if (devs[i].type === DeviceType.Wifi) return devs[i]
+        return null
+    }
+    readonly property var activeWifi: {
+        if (!wifiDevice) return null
+        var ns = wifiDevice.networks.values
+        for (var i = 0; i < ns.length; i++) if (ns[i].connected) return ns[i]
+        return null
+    }
+    readonly property string ssid: activeWifi ? activeWifi.name : ""
+    // 0-100, 0 when not connected over Wi-Fi.
+    readonly property int signal: activeWifi ? Math.round(activeWifi.signalStrength * 100) : 0
+
+    function setWifiEnabled(on) { Networking.wifiEnabled = on }
+
+    property var _wifiMirror: Binding {
+        target: ShellState; property: "wifiOn"; value: root.wifiEnabled && !ShellState.hotspot
+    }
+
+    // ── Ethernet / connectivity ───────────────────────────────────────────────
+    property bool   ethernet: false
+    property string ethernetName: ""
     property string connectivity: ""
 
-    property string ethernetName: ""
-
     property var masterPoll: Process {
-        command: [
-            "bash", "-c",
-            "wifi=$(awk 'NR>2 {print int($3*100/70); exit}' /proc/net/wireless 2>/dev/null); " +
+        command: ["bash", "-c",
             "eth=$(nmcli -t -f TYPE,STATE,CONNECTION dev 2>/dev/null | grep -i 'ethernet:connected' | head -1 | cut -d: -f3-); " +
             "conn=$(nmcli -t -f CONNECTIVITY general 2>/dev/null | head -1); " +
-            "bt_pow=$(bluetoothctl show 2>/dev/null | grep -i 'Powered: yes' >/dev/null && echo 'yes' || echo 'no'); " +
-            "bt_conn=$(bluetoothctl devices Connected 2>/dev/null | head -1 | cut -d' ' -f3-); " +
-            "echo \"${wifi:--1}|${eth}|${conn}|${bt_pow}|${bt_conn}\""
-        ]
+            "echo \"${eth}|${conn}\""]
         running: false
         stdout: SplitParser {
             onRead: function(l) {
                 var p = l.trim().split("|")
-                if (p.length >= 5) {
-                    var s = parseInt(p[0])
-                    root.signal = isNaN(s) || s < 0 ? 0 : s
-                    root.ethernetName = p[1]
-                    root.ethernet = (p[1] !== "")
-                    if (p[2] !== "") root.connectivity = p[2].toLowerCase()
-                    ShellState.btPowered = (p[3] === "yes")
-                    ShellState.btConnected = (p[4] !== "")
-                }
+                if (p.length < 2) return
+                root.ethernetName = p[0]
+                root.ethernet = (p[0] !== "")
+                if (p[1] !== "") root.connectivity = p[1].toLowerCase()
             }
         }
     }
 
     property var pollTimer: Timer {
-        interval: 2000; running: true; repeat: true; triggeredOnStart: true
+        interval: 3000; running: true; repeat: true; triggeredOnStart: true
         onTriggered: root.masterPoll.running = true
     }
 }

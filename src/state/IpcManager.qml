@@ -32,174 +32,92 @@ import "../"
 QtObject {
     id: root
 
-    // ── Dashboard Toggles ────────────────────────────────────
+    // ── Popup toggles ────────────────────────────────────────
+    // All go through the Popups registry (surface, page, pin handling).
+    // Target names are public API used by keybinds; keep them stable.
 
-    function _openDashboard(page) {
-        Popups._ignoreDefaultTab = true
-        if(Popups.anyOpen && !Popups.dashboardOpen){
-            Popups.closeAll()
-            SurfaceState.open("top", "dashboard")
-            Popups.dashboardPage = page
-            Popups.dashboardPinned = true
-        } else if(Popups.dashboardOpen && Popups.dashboardPage != page) {
-            Popups.dashboardPage = page
-        } else {
-            if (Popups.dashboardOpen) SurfaceState.close()
-            else { 
-                Popups.closeAll()
-                Popups.dashboardPage = page
-                SurfaceState.open("top", "dashboard")
-                Popups.dashboardPinned = true
-            }
-        }
-        Popups._ignoreDefaultTab = false
+    // ── Launcher (standalone overlay) ────────────────────────
+    property var launcher: IpcHandler {
+        target: "launcher"
+        function toggle() { LauncherState.toggle() }
+        function open()   { LauncherState.show() }
+        function close()  { LauncherState.close() }
     }
-
-    property var dashboardHome: IpcHandler {
-        target: "dashboard-home"
-        function toggle() { _openDashboard("home") }
-    }
-
-    property var dashboardStats: IpcHandler {
-        target: "dashboard-stats"
-        function toggle() { _openDashboard("stats") }
-    }
-
-    property var dashboardKanban: IpcHandler {
-        target: "dashboard-kanban"
-        function toggle() { _openDashboard("kanban") }
-    }
-
-    property var dashboardLauncher: IpcHandler {
+    // Compatibility: the launcher used to be the dashboard's Apps page.
+    property var dashboardLauncherCompat: IpcHandler {
         target: "dashboard-launcher"
-        function toggle() { _openDashboard("launcher") }
+        function toggle() { LauncherState.toggle() }
     }
 
-    property var dashboardConfig: IpcHandler {
-        target: "dashboard-config"
-        function toggle() { _openDashboard("config") }
-    }
-
-    // ── Audio Toggles ────────────────────────────────────────
-
-    function _openAudio(page) {
-        Popups._ignoreDefaultTab = true
-        if (Popups.audioOpen && Popups.audioPage !== page) {
-            Popups.audioPage = page
-        } else if (!Popups.audioOpen) {
-            Popups.audioPage = page
-            SurfaceState.open("rightCenter", "audio")
-            Popups.audioPinned = true
-        } else {
-            SurfaceState.close()
+    // One handler per dashboard page, generated from the Pages registry.
+    property var dashboardPages: Instantiator {
+        model: Pages.list
+        // IpcHandler publishes its own properties over IPC, and `var` cannot
+        // cross IPC, so the model data lives on a wrapper object instead.
+        delegate: QtObject {
+            id: page
+            required property var modelData
+            readonly property string pageId: modelData.id
+            property var handler: IpcHandler{
+                target: page.modelData.ipc
+                function toggle() { Popups.togglePopup("dashboard", page.pageId) }
+            } 
         }
-        Popups._ignoreDefaultTab = false
     }
 
     property var audioOut: IpcHandler {
         target: "audioOut-toggle"
-        function toggle() { _openAudio("output") }
+        function toggle() { Popups.togglePopup("audio", "output") }
     }
 
     property var audioMix: IpcHandler {
         target: "audioMix-toggle"
-        function toggle() { _openAudio("mixer") }
+        function toggle() { Popups.togglePopup("audio", "mixer") }
     }
 
     property var audioIn: IpcHandler {
         target: "audioIn-toggle"
-        function toggle() { _openAudio("input") }
-    }
-
-    // ── Network Toggles ──────────────────────────────────────
-
-    function _openNetwork(page) {
-        if(Popups.anyOpen && !Popups.networkOpen) {
-            Popups.closeAll()
-            Popups.networkPage = page
-            SurfaceState.open("right", "network")
-            Popups.networkPinned = true
-        } else if (Popups.networkOpen && Popups.networkPage != page) {
-            Popups.networkPage = page
-        } else {
-            if (Popups.networkOpen) SurfaceState.close()
-            else { 
-                Popups.closeAll()
-                Popups.networkPage = page
-                SurfaceState.open("right", "network")
-                Popups.networkPinned = true
-            }
-        }
+        function toggle() { Popups.togglePopup("audio", "input") }
     }
 
     property var wifiToggle: IpcHandler {
         target: "wifi-toggle"
-        function toggle() { _openNetwork("wifi") }
+        function toggle() { Popups.togglePopup("network", "wifi") }
     }
 
     property var btToggle: IpcHandler {
         target: "bluetooth-toggle"
-        function toggle() { _openNetwork("bluetooth") }
+        function toggle() { Popups.togglePopup("network", "bluetooth") }
     }
 
     property var vpnToggle: IpcHandler {
         target: "vpn-toggle"
-        function toggle() { _openNetwork("vpn") }
+        function toggle() { Popups.togglePopup("network", "vpn") }
     }
 
     property var hotspotToggle: IpcHandler {
         target: "hotspot-toggle"
-        function toggle() { _openNetwork("hotspot") }
+        function toggle() { Popups.togglePopup("network", "hotspot") }
     }
-
-    // ── Misc Toggles ─────────────────────────────────────────
 
     property var notification: IpcHandler {
         target: "notification-toggle"
-        function toggle() {
-            if (Popups.notificationsOpen) SurfaceState.close();
-            else {
-                Popups.closeAll();
-                SurfaceState.open("right", "notifications");
-                Popups.notificationsPinned = true;
-            }
-        }
+        function toggle() { Popups.togglePopup("notifications") }
     }
 
     property var clipboard: IpcHandler {
         target: "clipboard-toggle"
-        function toggle() {
-            if (Popups.clipboardOpen) SurfaceState.close();
-            else {
-                Popups.closeAll();
-                SurfaceState.open("bottomRight", "clipboard");
-                Popups.clipboardPinned = true;
-            }
-        }
+        function toggle() { Popups.togglePopup("clipboard") }
     }
 
     property var wallpaper: IpcHandler {
         target: "wallpaper-toggle"
-        function toggle() {
-            if (Popups.wallpaperOpen) SurfaceState.close();
-            else {
-                Popups.closeAll();
-                SurfaceState.open("bottomCenter", "wallpaper");
-                Popups.wallpaperPinned = true;
-            }
-        }
+        function toggle() { Popups.togglePopup("wallpaper") }
     }
 
     property var archMenu: IpcHandler {
         target: "PowerMenu-toggle"
-        function toggle() {
-            if (Popups.archMenuOpen) SurfaceState.close();
-            else {
-                Popups.closeAll();
-                SurfaceState.open("leftCenter", "archMenu");
-                Popups.archMenuPinned = true;
-            }
-        }
+        function toggle() { Popups.togglePopup("archMenu") }
     }
 
     property var screenRec: IpcHandler {
@@ -219,7 +137,7 @@ QtObject {
     property var focusMode: IpcHandler {
         target: "focus-toggle"
         function toggle() {
-            ShellState.focusMode = !ShellState.focusMode
+            ShellState.toggleFocusMode()
         }
     }
 

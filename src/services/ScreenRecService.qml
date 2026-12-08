@@ -28,8 +28,8 @@ import "../"
 // Audio routing (fixed):
 //   none        → no -a flag; launch directly
 //   mic only    → pactl get-default-source → pass directly to wf-recorder
-//   system only → BrainShellMixer null sink + loopback from sink.monitor
-//   both        → BrainShellMixer null sink + loopback from sink.monitor
+//   system only → the mixer null sink (Brand.mixerSink) + loopback from sink.monitor
+//   both        → the mixer null sink (Brand.mixerSink) + loopback from sink.monitor
 //                 + loopback from default source (mic)
 //
 // The null sink is torn down after every recording (saved or discarded).
@@ -148,7 +148,7 @@ QtObject {
     property int    elapsed:        0
     property string _currentFile:   ""   // tracked so discard can delete it
     property bool   _discarding:    false // true when discardRecording() was called
-    property bool   _usingNullSink: false // true while BrainShellMixer is active
+    property bool   _usingNullSink: false // true while the mixer null sink is active
 
     readonly property string elapsedDisplay: {
         var m = Math.floor(elapsed / 60)
@@ -178,7 +178,7 @@ QtObject {
             id: windowPickerOut
             onStreamFinished: {
                 var g = windowPickerOut.text.trim()
-                if (g !== "") root._pendingGeometry = g
+                if (root._validGeometry(g)) root._pendingGeometry = g
             }
         }
         onExited: function(exitCode, exitStatus) {
@@ -196,7 +196,7 @@ QtObject {
             id: regionPickerOut
             onStreamFinished: {
                 var g = regionPickerOut.text.trim()
-                if (g !== "") root._pendingGeometry = g
+                if (root._validGeometry(g)) root._pendingGeometry = g
             }
         }
         onExited: function(exitCode, exitStatus) {
@@ -226,11 +226,30 @@ QtObject {
     // ── Audio resolution ──────────────────────────────────────────────────────
     //
     // none:        call _launch() immediately — no audio device, no null sink.
-    // mic only:    get default PulseAudio source; pass straight to wf-recorder.
-    // system only: create BrainShellMixer null sink, route sink.monitor into it.
-    // both:        create BrainShellMixer null sink, route sink.monitor AND
+    // mic only:    get default PulseAudio source; pass straight to the recorder.
+    // system only: create the mixer null sink (Brand.mixerSink), route sink.monitor into it.
+    // both:        create the mixer null sink (Brand.mixerSink), route sink.monitor AND
     //              default source (mic) into it via two loopback modules.
     //
+    // Only modules that reference our own sink are ever unloaded; the user's
+    // other loopback / null-sink modules are left alone.
+
+    // Unloads every module whose arguments reference the sink named $1.
+    readonly property string _unloadOwnModules:
+        "pactl list short modules 2>/dev/null " +
+        "| awk -v a=\"sink_name=$1\" -v b=\"sink=$1\" 'index($0, a) || index($0, b) { print $1 }' " +
+        "| while read -r id; do pactl unload-module \"$id\" 2>/dev/null; done"
+
+    // $1 = sink name, $2 = "1" to also route the default mic. Prints the
+    // device to record from as the last line.
+    readonly property string _mixerScript:
+        _unloadOwnModules + "\n" +
+        "pactl load-module module-null-sink sink_name=\"$1\" >/dev/null || exit 1\n" +
+        "sleep 0.3\n" +
+        "pactl load-module module-loopback sink=\"$1\" source=\"$(pactl get-default-sink).monitor\" >/dev/null\n" +
+        "if [ \"$2\" = 1 ]; then pactl load-module module-loopback sink=\"$1\" source=\"$(pactl get-default-source)\" >/dev/null; fi\n" +
+        "printf '%s.monitor\\n' \"$1\"\n"
+
     function _resolveAudio() {
         root._resolvedAudioDevice = ""
         root._usingNullSink       = false
@@ -243,38 +262,16 @@ QtObject {
 
         if (PrefsService.screenrecAudioMic && !PrefsService.screenrecAudioSystem) {
             // Mic only — use the default source directly; no null sink needed
-            _audioDeviceProc.command = ["bash", "-c",
-                "printf '%s\\n' \"$(pactl get-default-source)\""]
+            _audioDeviceProc.command = ["pactl", "get-default-source"]
             _audioDeviceProc.running = false
             _audioDeviceProc.running = true
             return
         }
 
-        // System audio (alone or combined with mic) — needs BrainShellMixer
+        // System audio (alone or combined with mic) — needs the mixer null sink
         root._usingNullSink = true
-
-        var script =
-            // Clean up any stale modules from a previous crashed session
-            "pactl unload-module module-loopback 2>/dev/null; " +
-            "pactl unload-module module-null-sink 2>/dev/null; " +
-            "sleep 0.3; " +
-            // Create the virtual mixer sink
-            "pactl load-module module-null-sink sink_name=BrainShellMixer >/dev/null; " +
-            "sleep 0.3; " +
-            // Route system audio (default sink monitor) into BrainShellMixer
-            "pactl load-module module-loopback " +
-            "sink=BrainShellMixer source=$(pactl get-default-sink).monitor >/dev/null"
-
-        if (PrefsService.screenrecAudioMic && PrefsService.screenrecAudioSystem) {
-            // Also route mic into BrainShellMixer
-            script += "; pactl load-module module-loopback " +
-                      "sink=BrainShellMixer source=$(pactl get-default-source) >/dev/null"
-        }
-
-        // Emit the recording device name as the final stdout line
-        script += "; printf 'BrainShellMixer.monitor\\n'"
-
-        _audioDeviceProc.command = ["bash", "-c", script]
+        _audioDeviceProc.command = ["bash", "-c", root._mixerScript, "_",
+            Brand.mixerSink, PrefsService.screenrecAudioMic ? "1" : "0"]
         _audioDeviceProc.running = false
         _audioDeviceProc.running = true
     }
@@ -285,9 +282,7 @@ QtObject {
     function _teardownNullSink() {
         if (!root._usingNullSink) return
         root._usingNullSink = false
-        _cleanupAudioProc.command = ["bash", "-c",
-            "pactl unload-module module-loopback 2>/dev/null; " +
-            "pactl unload-module module-null-sink 2>/dev/null"]
+        _cleanupAudioProc.command = ["bash", "-c", root._unloadOwnModules, "_", Brand.mixerSink]
         _cleanupAudioProc.running = false
         _cleanupAudioProc.running = true
     }
@@ -297,7 +292,25 @@ QtObject {
     // Saved recording: shows "View Folder" (xdg-open dir) and "Open in MPV".
     property var _notifyProc: Process { command: []; running: false }
 
-    // ── wf-recorder process ───────────────────────────────────────────────────
+    // $1 = recording file, $2 = backend binary (for the error message).
+    // The backend exiting is not proof it worked — a missing binary or an
+    // unsupported codec dies immediately and writes nothing — so check the
+    // file actually landed before claiming "Saved".
+    readonly property string _savedNotifyScript:
+        "if [ -s \"$1\" ]; then\n" +
+        "  ACTION=$(notify-send --app-name ScreenRec --icon video-x-generic " +
+              "--action 'view=View Folder' --action 'open=Open in MPV' --wait 'Recording Saved' \"$1\")\n" +
+        "  case \"$ACTION\" in\n" +
+        "    view) xdg-open \"$(dirname \"$1\")\" ;;\n" +
+        "    open) mpv \"$1\" ;;\n" +
+        "  esac\n" +
+        "else\n" +
+        "  rm -f \"$1\"\n" +
+        "  notify-send --app-name ScreenRec --icon dialog-error -u critical 'Recording Failed' " +
+              "\"$2 did not produce a file. Check that it is installed and supports your GPU/codec.\"\n" +
+        "fi\n"
+
+    // ── Recorder process ──────────────────────────────────────────────────────
     property var _recProc: Process {
         command: []
         running: false
@@ -317,116 +330,79 @@ QtObject {
 
             if (root._discarding && savedFile !== "") {
                 _notifyProc.command = ["bash", "-c",
-                    "rm -f \"" + savedFile + "\" && " +
-                    "notify-send" +
-                    " --app-name 'ScreenRec'" +
-                    " --icon 'video-x-generic'" +
-                    " 'Recording Discarded'" +
-                    " 'The recording was deleted.'"]
+                    "rm -f \"$1\" && notify-send --app-name ScreenRec --icon video-x-generic " +
+                    "'Recording Discarded' 'The recording was deleted.'", "_", savedFile]
                 _notifyProc.running = false
                 _notifyProc.running = true
                 root._discarding = false
             } else if (!root._discarding && savedFile !== "") {
-                // The backend exiting is not proof it worked — a missing binary
-                // or an unsupported codec dies immediately and writes nothing.
-                // Check the file actually landed before claiming "Saved".
-                // FILE/"$FILE" expands $HOME correctly inside bash.
-                _notifyProc.command = ["bash", "-c",
-                    "FILE=\"" + savedFile + "\"; " +
-                    "if [ -s \"$FILE\" ]; then " +
-                    "DIR=\"$(dirname \"$FILE\")\"; " +
-                    "ACTION=$(notify-send" +
-                    " --app-name 'ScreenRec'" +
-                    " --icon 'video-x-generic'" +
-                    " --action 'view=View Folder'" +
-                    " --action 'open=Open in MPV'" +
-                    " --wait" +
-                    " 'Recording Saved' \"$FILE\"); " +
-                    "case \"$ACTION\" in" +
-                    "  view) xdg-open \"$DIR\" ;;" +
-                    "  open) mpv \"$FILE\" ;;" +
-                    "esac; " +
-                    "else " +
-                    "rm -f \"$FILE\"; " +
-                    "notify-send --app-name 'ScreenRec' --icon 'dialog-error' -u critical" +
-                    " 'Recording Failed'" +
-                    " \"" + root.backendBinary + " did not produce a file. Check that it is installed and supports your GPU/codec.\"; " +
-                    "fi"]
+                _notifyProc.command = ["bash", "-c", root._savedNotifyScript, "_", savedFile, root.backendBinary]
                 _notifyProc.running = false
                 _notifyProc.running = true
             }
         }
     }
 
-    function _buildCmd() {
+    // Recorder argv (no shell parsing of any value). The caller wraps it in a
+    // small script that creates the save directory and then execs the
+    // backend, so _recProc.processId is the recorder itself and
+    // _signalBackend() can SIGINT it directly.
+    function _buildArgv() {
         var saveDir = PrefsService.screenrecSaveDir.replace(/^~/, Quickshell.env("HOME")).replace(/\/+$/, "")
         var ts  = Qt.formatDateTime(new Date(), "yyyyMMdd_HHmmss")
-        root._currentFile = saveDir + "/" + ts + ".mp4"
-        
-        var fps = PrefsService.screenrecFramerate > 0 ? PrefsService.screenrecFramerate : 30
-        var file = root._currentFile.replace(/'/g, "'\\''")
-        // exec: the backend replaces this bash, so _recProc.processId is the
-        // recorder itself and _signalBackend() can SIGINT it directly.
-        var mkdir = "mkdir -p '" + saveDir.replace(/'/g, "'\\''") + "' && exec "
+        var file = saveDir + "/" + ts + ".mp4"
+        root._currentFile = file
+
+        var fps = String(PrefsService.screenrecFramerate > 0 ? PrefsService.screenrecFramerate : 30)
         var hasAudio = (PrefsService.screenrecAudioMic || PrefsService.screenrecAudioSystem)
                        && root._resolvedAudioDevice !== ""
+        var geom = root._pendingGeometry
         // Fullscreen capture must name an output: wl-screenrec requires --output
         // whenever more than one display is connected, and gpu-screen-recorder's
         // "screen" target grabs the first enumerated monitor rather than the
         // focused one. Both take the Hyprland monitor name.
         var monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : (Hyprland.monitors.length > 0 ? Hyprland.monitors[0].name : "")
+        var argv
 
         if (PrefsService.screenrecBackend === "gsr") {
-            var gsr = "gpu-screen-recorder -f " + fps + " -k h264 -cursor yes -o '" + file + "'"
-            if (root._pendingGeometry !== "") {
+            argv = ["gpu-screen-recorder", "-f", fps, "-k", "h264", "-cursor", "yes", "-o", file]
+            if (geom !== "") {
                 // "X,Y WxH" -> WxH+X+Y
-                var parts = root._pendingGeometry.split(" ")
-                gsr += " -w region -region '" + parts[1] + "+" + parts[0].replace(",", "+") + "'"
+                var parts = geom.split(" ")
+                argv = argv.concat(["-w", "region", "-region", parts[1] + "+" + parts[0].replace(",", "+")])
             } else {
-                gsr += " -w " + (monitor !== "" ? "'" + monitor + "'" : "screen")
+                argv = argv.concat(["-w", monitor !== "" ? monitor : "screen"])
             }
             // gpu-screen-recorder only accepts PulseAudio/PipeWire nodes under a
             // "device:" prefix; a bare node name is rejected or records silence.
-            if (hasAudio) gsr += " -a 'device:" + root._resolvedAudioDevice + "'"
-            return mkdir + gsr
+            if (hasAudio) argv = argv.concat(["-a", "device:" + root._resolvedAudioDevice])
+        } else if (PrefsService.screenrecBackend === "wlsr") {
+            argv = ["env", "-u", "LIBVA_DRIVER_NAME", "wl-screenrec", "-f", file, "-b", "2 MB", "--max-fps", fps]
+            if (geom !== "")          argv = argv.concat(["-g", geom])
+            else if (monitor !== "")  argv = argv.concat(["--output", monitor])
+            if (hasAudio) argv = argv.concat(["--audio", "--audio-device", root._resolvedAudioDevice])
+        } else {
+            argv = ["wf-recorder", "-c", "libx264",
+                    "-x", "yuv420p",
+                    "-r", fps,                       // Configurable FPS
+                    "-p", "preset=fast",             // Faster encoding speed
+                    "-p", "crf=20",                  // Balanced quality/medium size
+                    "-p", "profile=main",            // Maximum web/Discord compatibility
+                    "-p", "color_range=tv",          // Fixes washed out blacks/whites
+                    "-p", "colorspace=bt709",        // Tags the correct HD color matrix
+                    "-p", "color_primaries=bt709",
+                    "-p", "color_trc=bt709",
+                    "-f", file]
+            if (geom !== "") argv = argv.concat(["-g", geom])
+            // Use --audio=DEVICE (matches wf-recorder working script convention)
+            if (hasAudio) argv.push("--audio=" + root._resolvedAudioDevice)
         }
-
-        if (PrefsService.screenrecBackend === "wlsr") {
-            var wlsr = "env -u LIBVA_DRIVER_NAME wl-screenrec -f '" + file + "' -b '2 MB' --max-fps " + fps
-            if (root._pendingGeometry !== "")
-                wlsr += " -g '" + root._pendingGeometry + "'"
-            else if (monitor !== "")
-                wlsr += " --output '" + monitor + "'"
-            if (hasAudio)
-                wlsr += " --audio --audio-device '" + root._resolvedAudioDevice + "'"
-            return mkdir + wlsr
-        }
-
-        var cmd = mkdir +
-                  "wf-recorder -c libx264" +
-                  " -x yuv420p" +
-                  " -r " + fps +                   // Configurable FPS
-                  " -p preset=fast" +              // Faster encoding speed
-                  " -p crf=20" +                   // Balanced quality/medium size
-                  " -p profile=main" +             // Maximum web/Discord compatibility
-                  " -p color_range=tv" +           // Fixes washed out blacks/whites
-                  " -p colorspace=bt709" +         // Tags the correct HD color matrix
-                  " -p color_primaries=bt709" +
-                  " -p color_trc=bt709" +
-                  " -f '" + file + "'"
-
-        if (root._pendingGeometry !== "")
-            cmd += " -g '" + root._pendingGeometry + "'"
-
-        // Use --audio=DEVICE (matches wf-recorder working script convention)
-        if (hasAudio)
-            cmd += " --audio=" + root._resolvedAudioDevice
-
-        return cmd
+        return { dir: saveDir, argv: argv }
     }
 
     function _launch() {
-        _recProc.command = ["bash", "-c", root._buildCmd()]
+        var r = root._buildArgv()
+        _recProc.command = ["bash", "-c", "mkdir -p \"$1\" && shift && exec \"$@\"", "_", r.dir].concat(r.argv)
         _recProc.running = false
         _recProc.running = true
         root.recording   = true
@@ -435,6 +411,9 @@ QtObject {
         if (root._resolvedAudioDevice !== "")
             _startCavaWithSource(root._resolvedAudioDevice)
     }
+
+    // slurp prints "X,Y WxH"; anything else is rejected before it reaches the recorder.
+    function _validGeometry(g) { return /^-?\d+,-?\d+ \d+x\d+$/.test(g) }
 
     function startRecording() {
         // Refuse rather than launch a backend that is not installed: the process
@@ -475,7 +454,7 @@ QtObject {
         }
     }
 
-    // SIGINT the recorder directly by pid. _buildCmd() execs the backend so it
+    // SIGINT the recorder directly by pid. _launch() execs the backend so it
     // replaces the bash wrapper, making _recProc.processId the backend itself.
     // pkill by name cannot work here: Linux caps /proc/pid/comm at 15 chars, so
     // "gpu-screen-recorder" (19) never matches, and pkill -f would also hit
@@ -529,13 +508,11 @@ QtObject {
             "bar_delimiter = 59\nframe_delimiter = 10\n\n" +
             "[input]\nmethod = pulse\nsource = " + src + "\n"
 
-        _cavaRecProc.command = [
-            "bash", "-c",
-            "mkdir -p /tmp/brain_shell && printf '%s\\n' '" +
-            config.replace(/'/g, "'\\''") +
-            "' > /tmp/brain_shell/cava_rec.ini && " +
-            "exec cava -p /tmp/brain_shell/cava_rec.ini 2>/dev/null"
-        ]
+        // $1 = runtime dir, $2 = config text
+        _cavaRecProc.command = ["bash", "-c",
+            "mkdir -p -m 700 \"$1\" && printf '%s\\n' \"$2\" > \"$1/cava_rec.ini\" && " +
+            "exec cava -p \"$1/cava_rec.ini\" 2>/dev/null",
+            "_", Paths.runtimeDir, config]
         _cavaRecProc.running = false
         _cavaRecProc.running = true
     }

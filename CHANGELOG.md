@@ -2,6 +2,49 @@
 
 All notable changes to Brain_Shell will be documented in this file.
 
+## Unreleased (fork)
+
+Platform baseline: Qt 6.6+, Quickshell 0.3+, Hyprland 0.55+ with a Lua config only.
+
+- **Security:**
+  - No user/network data is pasted into shell commands any more (Wi-Fi SSIDs, VPN
+    names, hotspot SSID/PSK, wallpaper paths, recording paths, clipboard ids/text,
+    Bluetooth MAC/PIN, shader names).
+  - Wi-Fi uses Quickshell.Networking (no `nmcli`, PSKs never on a command line).
+  - Temp files live in `$XDG_RUNTIME_DIR` (0700) instead of `/tmp`.
+  - Screen recording only unloads its own PulseAudio modules.
+- **Correctness:**
+  - Notifications received during DND can be cleared.
+  - Popup pins reset when the popup changes or closes (no stuck OSD).
+  - Focus mode no longer swallows clicks on the top of windows.
+  - Text inputs pin their popup.
+  - The workspace wheel skips special workspaces.
+  - Keybind labels are no longer swapped, and backslashes no longer double.
+  - The CPU governor switch works (pkexec).
+- **Performance:**
+  - Curve-rendered frame (no 8x MSAA layer).
+  - Brightness and `/proc` stats are read in-process.
+  - Event-driven media and Bluetooth (no polling).
+  - Popups and dashboard pages are created on first open.
+  - Services run once instead of per monitor.
+- **Architecture:**
+  - `HyprService` (Lua-only Hyprland, settings re-applied on reload).
+  - Atomic `JsonStore` persistence.
+  - Popup registry.
+  - Shared Wi-Fi/Bluetooth/VPN/hotspot/quick-toggle services.
+  - Dashboard pages as cards (`src/cards`, `Pages` registry).
+  - Standalone launcher (IPC `launcher`).
+  - `popupScreenMode` setting.
+- **Removed:**
+  - The upstream self-updater and v0.2.0 migration.
+  - Hyprlang (`hyprland.conf`) support. Nix options `hyprlandIntegration.format` and
+    `configFormat` now raise an error.
+- **Tooling:**
+  - branding layer: (`Brand.qml`, `brand.sh`, `nix/brand.nix`).
+  - `AGENTS.md`.
+
+---
+
 ## What's New in v0.2.2
 
 - **Thumbnail Caching:**

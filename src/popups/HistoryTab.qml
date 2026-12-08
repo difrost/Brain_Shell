@@ -300,21 +300,24 @@ component ClipRow: Item {
         else              ClipboardService.pinEntry(row.entryId, row.previewText)
     }
 
-    // Image preview: decoded to a temp file per entry id
+    // Image preview: decoded once per entry id into the per-user runtime dir
+    // (0700) and reused while the file exists. $1 = dir, $2 = cliphist id.
     property string _imgPath: ""
 
     property var _imgDecodeProc: Process {
         command: []
         running: false
-        onRunningChanged: {
-            if (!running) row._imgPath = "/tmp/clip_prev_" + row.entryId
+        onExited: function(code) {
+            if (code === 0) row._imgPath = Paths.runtimeDir + "/clip_prev_" + row.entryId
         }
     }
 
     Component.onCompleted: {
-        if (row.isImage && row.entryId !== "") {
+        if (row.isImage && /^\d+$/.test(row.entryId)) {
             _imgDecodeProc.command = ["bash", "-c",
-                "cliphist decode '" + row.entryId + "' > '/tmp/clip_prev_" + row.entryId + "' 2>/dev/null"]
+                "mkdir -p -m 700 \"$1\" || exit 1; " +
+                "[ -s \"$1/clip_prev_$2\" ] || cliphist decode \"$2\" > \"$1/clip_prev_$2\" 2>/dev/null",
+                "_", Paths.runtimeDir, row.entryId]
             _imgDecodeProc.running = true
         }
     }

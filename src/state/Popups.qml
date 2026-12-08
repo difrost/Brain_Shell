@@ -21,6 +21,7 @@ import QtQuick
 import "../"
 
 QtObject {
+    id: root
     property bool _ignoreDefaultTab: false
     property var activeExpandedButton: null
 
@@ -52,12 +53,7 @@ QtObject {
             _ignoreDefaultTab = false
         }
         if (dashboardOpen && !_ignoreDefaultTab) {
-            let opt = PrefsService.defaultDashboardTab
-            if (opt === "System") dashboardPage = "stats"
-            else if (opt === "Tasks") dashboardPage = "kanban"
-            else if (opt === "Apps") dashboardPage = "launcher"
-            else if (opt === "Config") dashboardPage = "config"
-            else dashboardPage = "home"
+            dashboardPage = Pages.fromPref(PrefsService.defaultDashboardTab)
         }
     }
     
@@ -125,18 +121,16 @@ QtObject {
     property string confirmLabel:   "Confirm"
     property string confirmAction:  ""
     property string confirmCancelLabel: "Cancel"
-    property string confirmCancelAction: "close"
     property string confirmGfxMode: ""
     property bool   confirmRunning: false
 
-    function showConfirm(title, message, label, action, gfxMode, cancelLabel, cancelAction) {
+    function showConfirm(title, message, label, action, gfxMode, cancelLabel) {
         confirmTitle   = title
         confirmMessage = message
         confirmLabel   = label
         confirmAction  = action
         confirmGfxMode = gfxMode ?? ""
         confirmCancelLabel = cancelLabel ?? "Cancel"
-        confirmCancelAction = cancelAction ?? "close"
         closeAll()
         confirmOpen    = true
     }
@@ -155,17 +149,109 @@ QtObject {
                                     || dashboardOpen || wallpaperOpen || quickOpen
                                     || clipboardOpen
 
+    // ── Popup registry ────────────────────────────────────────────────────────
+    // One entry per pinnable popup: the surface it opens on and, for tabbed
+    // popups, the property holding its page. Each key also names the
+    // <key>Open / <key>Pinned / <key>TriggerHovered / <key>AllowHover
+    // properties above, which views keep binding to.
+    readonly property var registry: ({
+        dashboard:     { surface: "top",          pageProp: "dashboardPage" },
+        audio:         { surface: "rightCenter",  pageProp: "audioPage" },
+        network:       { surface: "right",        pageProp: "networkPage" },
+        notifications: { surface: "right" },
+        clipboard:     { surface: "bottomRight" },
+        wallpaper:     { surface: "bottomCenter" },
+        archMenu:      { surface: "leftCenter" },
+        quick:         { surface: "rightCenter" }
+    })
+
+    // Priority when several hover triggers are active at once.
+    readonly property var hoverOrder: ["dashboard", "archMenu", "audio", "network", "notifications", "wallpaper", "quick", "clipboard"]
+
+    function isPopup(content)        { return root.registry[content] !== undefined }
+    function triggerHovered(content) { return root.isPopup(content) && root[content + "TriggerHovered"] === true }
+    readonly property bool anyTriggerHovered: {
+        for (var i = 0; i < root.hoverOrder.length; i++)
+            if (root[root.hoverOrder[i] + "TriggerHovered"]) return true
+        return false
+    }
+    // Popup a hover should open now (first hovered trigger that allows hover), or "".
+    function hoverTarget() {
+        for (var i = 0; i < root.hoverOrder.length; i++) {
+            var c = root.hoverOrder[i]
+            if (root.triggerHovered(c) && root.allowHover(c)) return c
+        }
+        return ""
+    }
+    function isOpen(content)         { return SurfaceState.activeContent === content }
+    function isPinned(content)       { return root.isPopup(content) && root[content + "Pinned"] === true }
+    function setPinned(content, on)  { if (root.isPopup(content)) root[content + "Pinned"] = on }
+    function allowHover(content)     { return root.isPopup(content) && root[content + "AllowHover"] === true }
+
+    // Open `content` (optionally on `page`) and pin it, or close it when it
+    // is already open on that page; another page just switches tabs. Used
+    // by IPC and keybinds.
+    function togglePopup(content, page) {
+        var e = root.registry[content]
+        if (!e) return
+        var hasPage = page !== undefined && e.pageProp !== undefined
+        // An explicit page overrides the "default tab" preference.
+        root._ignoreDefaultTab = hasPage
+        if (root.isOpen(content) && SurfaceState.onTargetScreen()) {
+            if (hasPage && root[e.pageProp] !== page) root[e.pageProp] = page
+            else SurfaceState.close()
+        } else {
+            root.closeAll()
+            if (hasPage) root[e.pageProp] = page
+            SurfaceState.open(e.surface, content)
+            root.setPinned(content, true)
+        }
+        root._ignoreDefaultTab = false
+    }
+
+    // Open `content` and pin it (no-op toggle semantics).
+    function openPopup(content) {
+        var e = root.registry[content]
+        if (!e) return
+        root.closeAll()
+        SurfaceState.open(e.surface, content)
+        root.setPinned(content, true)
+    }
+
+    // Click on a notch trigger. Hover mode: toggles the pin of the open
+    // popup. Click mode: toggles the popup, pinned when it opens.
+    function notchClick(content) {
+        var e = root.registry[content]
+        if (!e) return
+        var openHere = root.isOpen(content) && SurfaceState.onTargetScreen()
+        if (openHere && root.allowHover(content)) {
+            root.setPinned(content, !root.isPinned(content))
+            return
+        }
+        if (!root.allowHover(content)) {
+            var opening = !openHere
+            SurfaceState.toggle(e.surface, content)
+            if (opening) root.setPinned(content, true)
+        }
+    }
+
+    function resetPins() {
+        for (var k in root.registry) root[k + "Pinned"] = false
+    }
+
+    // Pins belong to one opening of a popup. Reset them whenever the active
+    // content changes (including close via Escape / click-outside), so a
+    // stale pin cannot keep the next opening (e.g. the volume OSD) open.
+    // Callers pin after SurfaceState.open(), so their pin survives.
+    property var _pinReset: Connections {
+        target: SurfaceState
+        function onActiveContentChanged() { root.resetPins() }
+    }
+
     function closeAll() {
         SurfaceState.close()
         isInputFocused      = false
         miniPlayerOpen      = false
-        audioPinned         = false
-        networkPinned       = false
-        notificationsPinned = false
-        archMenuPinned      = false
-        dashboardPinned     = false
-        wallpaperPinned     = false
-        quickPinned         = false
-        clipboardPinned     = false
+        resetPins()
     }
 }

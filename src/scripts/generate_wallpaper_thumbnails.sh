@@ -17,8 +17,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
+# shellcheck source=brand.sh
+. "$(dirname "${BASH_SOURCE[0]}")/brand.sh"
+
 WALL_DIR="${1:-$HOME/Pictures/Wallpapers}"
-CACHE_DIR="${2:-$HOME/.cache/Brain_Shell/thumbnails}"
+CACHE_DIR="${2:-$HOME/.cache/$BRAND_DIR_NAME/thumbnails}"
 
 # Expand tilde if passed literally
 WALL_DIR="${WALL_DIR/#\~/$HOME}"

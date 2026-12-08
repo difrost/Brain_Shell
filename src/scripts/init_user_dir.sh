@@ -20,17 +20,21 @@
 # Non-destructive self-initialization of user mutable configuration directory.
 # Safe to run on every launch (idempotent).
 
-CONFIG_DIR="${BRAIN_SHELL_CONFIG_DIR:-$HOME/.config/Brain_Shell}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+# shellcheck source=brand.sh
+. "$SCRIPT_DIR/brand.sh"
+LOG_TAG="[$BRAND_DIR_NAME]"
 
-if [ -n "$BRAIN_SHELL_INSTALL_DIR" ]; then
-    INSTALL_DIR="$BRAIN_SHELL_INSTALL_DIR"
-else
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+CONFIG_DIR="$(brand_env CONFIG_DIR)"
+CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/$BRAND_DIR_NAME}"
+
+INSTALL_DIR="$(brand_env INSTALL_DIR)"
+if [ -z "$INSTALL_DIR" ]; then
     POSSIBLE_DIR="$(cd "$SCRIPT_DIR/../.." >/dev/null 2>&1 && pwd)"
     if [ -f "$POSSIBLE_DIR/shell.qml" ]; then
         INSTALL_DIR="$POSSIBLE_DIR"
     else
-        INSTALL_DIR="$HOME/.local/src/Brain_Shell"
+        INSTALL_DIR="$HOME/.local/src/$BRAND_DIR_NAME"
     fi
 fi
 
@@ -43,7 +47,7 @@ fi
 
 # 1. Create target directories
 mkdir -p "$CONFIG_DIR/src/user_data" "$CONFIG_DIR/matugen" 2>/dev/null || {
-    echo "[Brain_Shell] Warning: Failed to create directories in $CONFIG_DIR" >&2
+    echo "$LOG_TAG Warning: Failed to create directories in $CONFIG_DIR" >&2
 }
 
 # 2. Copy templates if missing (non-destructive)
@@ -53,10 +57,10 @@ copy_template() {
     if [ ! -f "$dst" ]; then
         if [ -f "$src" ]; then
             cp "$src" "$dst" 2>/dev/null || {
-                echo "[Brain_Shell] Warning: Failed to copy template $src to $dst" >&2
+                echo "$LOG_TAG Warning: Failed to copy template $src to $dst" >&2
             }
         else
-            echo "[Brain_Shell] Notice: Template $src not found" >&2
+            echo "$LOG_TAG Notice: Template $src not found" >&2
         fi
     fi
 }
@@ -64,27 +68,15 @@ copy_template() {
 copy_template "$INSTALL_DIR/src/config/hypridle.conf" "$CONFIG_DIR/hypridle.conf"
 copy_template "$INSTALL_DIR/src/config/hyprlock.conf" "$CONFIG_DIR/hyprlock.conf"
 copy_template "$INSTALL_DIR/src/config/matugen.toml"  "$CONFIG_DIR/matugen.toml"
-copy_template "$INSTALL_DIR/src/config/brain-shell-colors.json.example" "$CONFIG_DIR/brain-shell-colors.json.example"
+copy_template "$INSTALL_DIR/src/config/$BRAND_COLORS_EXAMPLE" "$CONFIG_DIR/$BRAND_COLORS_EXAMPLE"
 copy_template "$INSTALL_DIR/src/config/colors.conf.template" "$CONFIG_DIR/colors.conf.template"
-copy_template "$INSTALL_DIR/src/config/autostart/BrainShell-hyprland.conf" "$CONFIG_DIR/BrainShell-hyprland.conf"
-copy_template "$INSTALL_DIR/src/config/autostart/BrainShell-hyprland.lua"  "$CONFIG_DIR/BrainShell-hyprland.lua"
+copy_template "$INSTALL_DIR/src/config/autostart/$BRAND_AUTOSTART_FILE" "$CONFIG_DIR/$BRAND_AUTOSTART_FILE"
 
-# 3. Detect Hyprland configuration format (Lua vs Hyprlang)
-# BRAIN_SHELL_CONFIG_TYPE can be set by a wrapper (e.g. Nix) to "lua" or "hyprlang"
-# to override file-based detection for declarative setups where hyprland.lua
-# may not exist at the standard path.
+# 3. Hyprland configuration (Lua only; hyprland.conf is not supported)
 HYPR_DIR="$HOME/.config/hypr"
 HYPR_CONF="$HYPR_DIR/hyprland.conf"
 HYPR_LUA="$HYPR_DIR/hyprland.lua"
-
-IS_LUA=0
-if [ "${BRAIN_SHELL_CONFIG_TYPE:-}" = "lua" ]; then
-    IS_LUA=1
-elif [ "${BRAIN_SHELL_CONFIG_TYPE:-}" = "hyprlang" ]; then
-    IS_LUA=0
-elif [ -f "$HYPR_LUA" ]; then
-    IS_LUA=1
-fi
+AUTOSTART_MARKER="${BRAND_AUTOSTART_FILE%.lua}"
 
 # 4. Touch initial user state files if missing
 touch_state() {
@@ -92,11 +84,11 @@ touch_state() {
     if [ ! -f "$file" ]; then
         if [[ "$file" == *.json ]]; then
             echo '{}' > "$file" 2>/dev/null || {
-                echo "[Brain_Shell] Warning: Failed to initialize state file $file" >&2
+                echo "$LOG_TAG Warning: Failed to initialize state file $file" >&2
             }
         else
             touch "$file" 2>/dev/null || {
-                echo "[Brain_Shell] Warning: Failed to initialize state file $file" >&2
+                echo "$LOG_TAG Warning: Failed to initialize state file $file" >&2
             }
         fi
     fi
@@ -105,54 +97,40 @@ touch_state() {
 touch_state "$CONFIG_DIR/src/user_data/shell_prefs.json"
 touch_state "$CONFIG_DIR/src/user_data/wallpaper.json"
 touch_state "$CONFIG_DIR/src/user_data/tasks.json"
-touch_state "$CONFIG_DIR/src/user_data/config_Provider.json"
+touch_state "$CONFIG_DIR/$BRAND_KEYBIND_FILE"
 
-if [ "$IS_LUA" -eq 1 ]; then
-    touch_state "$CONFIG_DIR/Brain_ShellKeybinds.lua"
-else
-    touch_state "$CONFIG_DIR/Brain_ShellKeybinds.conf"
-fi
+# Lua snippet that loads the autostart integration from the config dir.
+lua_integration_block() {
+    cat <<EOF
+
+-- >>> $BRAND_DISPLAY_NAME Autostart & Integration >>>
+local bs_autostart = os.getenv("HOME") .. "/.config/$BRAND_DIR_NAME/$BRAND_AUTOSTART_FILE"
+local f = io.open(bs_autostart, "r")
+if f then f:close(); dofile(bs_autostart) end
+-- <<< $BRAND_DISPLAY_NAME Autostart & Integration <<<
+EOF
+}
 
 # 5. Smart Hyprland integration (inject source line or seed default config)
 if [ -f "$HYPR_LUA" ]; then
-    if [ -w "$HYPR_LUA" ] && ! grep -q "BrainShell-hyprland" "$HYPR_LUA" 2>/dev/null; then
-        cat >> "$HYPR_LUA" <<'EOF'
-
--- >>> Brain Shell Autostart & Integration >>>
-local bs_autostart = os.getenv("HOME") .. "/.config/Brain_Shell/BrainShell-hyprland.lua"
-local f = io.open(bs_autostart, "r")
-if f then f:close(); dofile(bs_autostart) end
--- <<< Brain Shell Autostart & Integration <<<
-EOF
+    if [ -w "$HYPR_LUA" ] && ! grep -q "$AUTOSTART_MARKER" "$HYPR_LUA" 2>/dev/null; then
+        lua_integration_block >> "$HYPR_LUA"
     fi
 elif [ -f "$HYPR_CONF" ]; then
-    if [ -w "$HYPR_CONF" ] && ! grep -q "BrainShell-hyprland" "$HYPR_CONF" 2>/dev/null; then
-        cat >> "$HYPR_CONF" <<'EOF'
-
-# >>> Brain Shell Autostart & Integration >>>
-source = ~/.config/Brain_Shell/BrainShell-hyprland.conf
-# <<< Brain Shell Autostart & Integration <<<
-EOF
-    fi
+    # Hyprlang configs are not supported; leave the user's config untouched.
+    echo "$LOG_TAG Warning: $HYPR_CONF found but no hyprland.lua. $BRAND_DISPLAY_NAME requires a Lua Hyprland config; see the README migration notes." >&2
 elif [ ! -e "$HYPR_CONF" ] && [ ! -e "$HYPR_LUA" ]; then
-    # No Hyprland config found — seed Brain_Shell's curated Lua template.
+    # No Hyprland config found — seed the curated Lua template.
     HYPR_TEMPLATE="$INSTALL_DIR/src/config/hypr_template"
     if [ -d "$HYPR_TEMPLATE" ]; then
         mkdir -p "$HYPR_DIR" 2>/dev/null || true
         cp -r "$HYPR_TEMPLATE/"* "$HYPR_DIR/" 2>/dev/null || {
-            echo "[Brain_Shell] Warning: Failed to seed Hyprland config from template" >&2
+            echo "$LOG_TAG Warning: Failed to seed Hyprland config from template" >&2
         }
-        
+
         # Inject the autostart into the newly created template
         if [ -w "$HYPR_LUA" ]; then
-            cat >> "$HYPR_LUA" <<'EOF'
-
--- >>> Brain Shell Autostart & Integration >>>
-local bs_autostart = os.getenv("HOME") .. "/.config/Brain_Shell/BrainShell-hyprland.lua"
-local f = io.open(bs_autostart, "r")
-if f then f:close(); dofile(bs_autostart) end
--- <<< Brain Shell Autostart & Integration <<<
-EOF
+            lua_integration_block >> "$HYPR_LUA"
         fi
     fi
 fi

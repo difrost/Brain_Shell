@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-if [ -z "$BRAIN_SHELL_CONFIG_DIR" ]; then
-    export BRAIN_SHELL_CONFIG_DIR="$HOME/.config/Brain_Shell"
+# @share@ is replaced with the package share dir by nix/package.nix.
+SHARE_DIR="@share@"
+# shellcheck source=../src/scripts/brand.sh
+. "$SHARE_DIR/src/scripts/brand.sh"
+
+if [ -z "$(brand_env CONFIG_DIR)" ]; then
+    export "${BRAND_ENV_PREFIX}CONFIG_DIR=$HOME/.config/$BRAND_DIR_NAME"
 fi
 
 if [ "$1" = "ipc" ]; then
     shift
-    exec quickshell ipc -p "@out@/share/brain-shell" "$@"
+    exec quickshell ipc -p "$SHARE_DIR" "$@"
 fi
 
-if [ -x "@out@/share/brain-shell/src/scripts/init_user_dir.sh" ]; then
-    "@out@/share/brain-shell/src/scripts/init_user_dir.sh" || true
+if [ -x "$SHARE_DIR/src/scripts/init_user_dir.sh" ]; then
+    "$SHARE_DIR/src/scripts/init_user_dir.sh" || true
 fi
 
 # Ensure daemons are killed when shell exits.
@@ -19,10 +24,12 @@ cleanup() {
 trap cleanup EXIT TERM INT
 
 # Start session daemons.
-if [ "${BRAIN_SHELL_WALLPAPER_DAEMON:-awww}" = "awww" ]; then
+WALLPAPER_DAEMON="$(brand_env WALLPAPER_DAEMON)"
+WALLPAPER_DAEMON="${WALLPAPER_DAEMON:-awww}"
+if [ "$WALLPAPER_DAEMON" = "awww" ]; then
     pgrep -x awww-daemon >/dev/null || awww-daemon &
 else
-    pgrep -x "${BRAIN_SHELL_WALLPAPER_DAEMON}" >/dev/null || ${BRAIN_SHELL_WALLPAPER_DAEMON} &
+    pgrep -x "$WALLPAPER_DAEMON" >/dev/null || $WALLPAPER_DAEMON &
 fi
 pgrep -x hypridle >/dev/null || hypridle &
 pgrep -f "cliphist store" >/dev/null || {
@@ -38,4 +45,4 @@ if [[ "$XDG_CURRENT_DESKTOP" == *"Hyprland"* ]]; then
     fi
 fi
 
-quickshell -p "@out@/share/brain-shell" "$@"
+quickshell -p "$SHARE_DIR" "$@"

@@ -60,14 +60,15 @@ Item {
             root._isInvalid = false
             return
         }
-        var expandedTxt = txt.replace(/^~/, Quickshell.env("HOME"))
-        var safePath = expandedTxt.replace(/'/g, "'\\''")
-        
+        // The path is passed as $1, never pasted into the script.
+        var path = txt.replace(/^~/, Quickshell.env("HOME"))
+
         if (root.validateAs === "image") {
-            _valProc.command = ["bash", "-c", "if [ -f '" + safePath + "' ] && [[ '" + safePath.toLowerCase() + "' =~ \\.(png|jpg|jpeg|svg|webp|bmp)$ ]]; then echo 1; else echo 0; fi"]
+            var isImage = /\.(png|jpg|jpeg|svg|webp|bmp)$/i.test(path)
+            _valProc.command = ["bash", "-c", "[ -f \"$1\" ] && [ \"$2\" = 1 ] && echo 1 || echo 0", "_", path, isImage ? "1" : "0"]
         } else {
             var flag = root.validateAs === "dir" ? "-d" : "-f"
-            _valProc.command = ["bash", "-c", "if [ " + flag + " '" + safePath + "' ]; then echo 1; else echo 0; fi"]
+            _valProc.command = ["bash", "-c", "[ " + flag + " \"$1\" ] && echo 1 || echo 0", "_", path]  // shell-safe: flag is -d/-f; path via $1
         }
         
         _valProc.running = false

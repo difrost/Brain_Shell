@@ -20,7 +20,7 @@ import QtQuick
 import Quickshell.Io
 
 // Detects active interface via ip route, then
-// deltas /proc/net/dev byte counters every second via cat.
+// deltas /proc/net/dev byte counters every second (read in-process).
 //
 // Exposes:
 //   string iface      — e.g. "wlan0"
@@ -38,6 +38,7 @@ QtObject {
     property real _prevRx:    0
     property real _prevTx:    0
     property bool _firstRead: true
+    property int  _tick: 0
 
     // ── Detect active interface — re-checked on every poll tick ──────────────
     // Running once at startup missed interface changes (VPN, cable, network switch).
@@ -61,13 +62,10 @@ QtObject {
         }
     }
 
-    // ── /proc/net/dev via cat ─────────────────────────────────────────────────
-    property var _proc: Process {
-        command: ["cat", "/proc/net/dev"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: root._parse(text)
-        }
+    // ── /proc/net/dev (FileView) ────────────────────────────────────────────────
+    property var _file: FileView {
+        path: "/proc/net/dev"
+        onLoaded: root._parse(text())
     }
 
     property var _timer: Timer {
@@ -75,11 +73,13 @@ QtObject {
         running:  root.active
         repeat:   true
         onTriggered: {
-            // Re-detect interface every tick — catches VPN, cable, network changes
-            _ifaceProc.running = false
-            _ifaceProc.running = true
-            _proc.running = false
-            _proc.running = true
+            // Re-detect the interface every 5 ticks (VPN, cable, network
+            // changes); counters are read in-process every tick.
+            if (root._tick++ % 5 === 0) {
+                _ifaceProc.running = false
+                _ifaceProc.running = true
+            }
+            root._file.reload()
         }
     }
 
@@ -117,6 +117,6 @@ QtObject {
 
     Component.onCompleted: {
         _ifaceProc.running = true
-        _proc.running = true
+        root._file.reload()
     }
 }

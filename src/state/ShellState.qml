@@ -21,11 +21,11 @@ import Quickshell
 import QtQuick
 import Quickshell.Io
 import Quickshell.Services.UPower
-import "../."
+import ".."
 
 // Global shell state.
 //
-// WiFi / Bluetooth  — owned by QuickSettings (nmcli / bluetoothctl)
+// WiFi / Bluetooth  — mirrors set by NetworkService / BluetoothService
 // Night Light       — owned by QuickSettings (hyprsunset)
 // Caffeine          — owned by QuickSettings (systemd-inhibit)
 // Hotspot           — owned by QuickSettings (nmcli hotspot)
@@ -69,52 +69,7 @@ QtObject {
         }
     }
     
-    Component.onCompleted: {
-        _checkBattery()
-        // Scan for Hyprland config provider (e.g. lua or conf)
-        _configScanProc.command = ["bash", "-c", "hyprctl status | grep 'configProvider:' | awk '{print $2}'"]
-        _configScanProc.running = true
-    }
-    
-    property Process _configScanProc: Process {
-        command: []
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var provider = text.trim()
-                if (provider !== "") {
-                    root.configProvider = provider
-                    // Store the result for external components or debugging if needed
-                    var p = root.userDataDir + "/config_Provider.json"
-                    var jsonStr = JSON.stringify({ configProvider: provider })
-                    _saveConfigProc.command = ["bash", "-c", "mkdir -p \"$(dirname '" + p + "')\" && printf '%s' '" + jsonStr.replace(/'/g, "'\\''") + "' > '" + p + "'"]
-                    _saveConfigProc.running = true
-                }
-                root.applyZeroGaps()
-            }
-        }
-    }
-
-    property Process zeroGapsProcess: Process { command: [] }
-    property Timer zeroGapsTimer: Timer {
-        interval: 10
-        onTriggered: root.zeroGapsProcess.running = true
-    }
-
-    function applyZeroGaps() {
-        zeroGapsProcess.running = false
-        if (configProvider === "lua") {
-            zeroGapsProcess.command = ["bash", "-c", "hyprctl eval \"hl.config({ general = { gaps_out = 0 } })\""]
-        } else {
-            zeroGapsProcess.command = ["hyprctl", "keyword", "general:gaps_out", "0"]
-        }
-        zeroGapsTimer.restart()
-    }
-
-    property Process _saveConfigProc: Process {
-        command: []
-        running: false
-    }
+    Component.onCompleted: _checkBattery()
 
     property var _batConn: Connections {
         target: UPower.displayDevice
@@ -122,37 +77,12 @@ QtObject {
             _checkBattery()
         }
     }
-    
-    // ── Keybind Interception / Hyprland Submap Controller ─────────────────────
-    
-    property Process submapProcess: Process {}
-    
-    property Connections keybindListener: Connections {
-        target: KeybindService 
-        
-        function onIsCapturingChanged() {
-            if (KeybindService.isCapturing) {
-                // Enter passthrough mode (disables Hyprland binds)
-                if (configProvider === "lua") {
-                    submapProcess.command = ["hyprctl", "dispatch", "hl.dsp.submap('BrainShell_clean')"]
-                } else {
-                    submapProcess.command = ["hyprctl", "dispatch", "submap", "BrainShell_clean"]
-                }
-            } else {
-                // Exit passthrough mode (re-enables Hyprland binds)
-                if (configProvider === "lua") {
-                    submapProcess.command = ["hyprctl", "dispatch", "hl.dsp.submap('reset')"]
-                } else {
-                    submapProcess.command = ["hyprctl", "dispatch", "submap", "reset"]
-                }
-            }
-            
-            submapProcess.running = true
-        }
-    }
-    
-    property string configProvider: "lua"
-    
+
+    // Single entry point for focus mode (IPC, Quick Settings, boot pref).
+    // HyprService reacts to focusMode and adjusts Hyprland gaps.
+    function setFocusMode(on) { root.focusMode = on }
+    function toggleFocusMode() { root.focusMode = !root.focusMode }
+
     property bool _bootFocusModeApplied: false
     property var _bootFocusConn: Connections {
         target: PrefsService

@@ -37,6 +37,8 @@ import "../../"
 Item {
     id: root
     property real localScale: 1.0
+    // Set by the owning window (per-screen view of SurfaceState).
+    property bool expanded: SurfaceState.isRightExpanded
     height: parent.height
 
     // The TopBar State handles expanding the notch for notifications/network/toasts
@@ -48,12 +50,12 @@ Item {
     Row {
         id: contentRow
         anchors.right: parent.right
-        anchors.rightMargin: SurfaceState.isRightExpanded ? Math.round(-20 * localScale) : 0
+        anchors.rightMargin: root.expanded ? Math.round(-20 * localScale) : 0
         anchors.verticalCenter: parent.verticalCenter
         height: parent.height
         spacing: Math.round(6 * localScale)
 
-        opacity: SurfaceState.isRightExpanded ? 0 : 1
+        opacity: root.expanded ? 0 : 1
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
         Behavior on anchors.rightMargin { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
