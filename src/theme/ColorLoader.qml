@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacke Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -44,8 +45,16 @@ QtObject {
         id: colorsFile
         path: Paths.configDir + "/matugen/colors.json"
         watchChanges: true
-        onFileChanged: reload()
+        onFileChanged: reloadTimer.restart()
         onLoaded: root._parse(colorsFile.text())
+    }
+
+    // matugen replaces the file in seven steps; coalesce the change events
+    // so a reload never discards a load tha is still in flight.
+    property var _reloadTimer: Timer {
+        id: reloadTimer
+        interval: 100
+        onTriggered: colorsFile.reload()
     }
 
     // ── Parser ────────────────────────────────────────────────────────────────

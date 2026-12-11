@@ -42,9 +42,6 @@ QtObject {
     signal captureAborted()
 
     readonly property string _luaPath:  Paths.configDir + "/" + Brand.keybindFile
-    // Autostart copies from older releases source this path; it gets a
-    // forwarder to the current file if it exists.
-    readonly property string _legacyLuaPath: Paths.defaultConfigDir + "/" + Brand.dirName + "Keybinds.lua"
     readonly property string _jsonPath: Paths.userDataDir + "/keybinds.json"
 
     // ── Defaults ──────────────────────────────────────────────────────────────
@@ -338,6 +335,11 @@ QtObject {
     // rewritten (and Hyprland never reloaded) on shell start.
     property bool _luaRead: false
     property string _luaOnDisk: ""
+    // A FileView drops its running operation when a new one starts, which
+    // logs "got operation finished from dropped operation". So no write is
+    // started from the read's own handler, and writes never overlap.
+    property var _luaSaving: false
+    property var _luaRewrite: false
 
     property var _luaFile: FileView {
         path: root._luaPath
@@ -347,63 +349,40 @@ QtObject {
         onLoadFailed: function(error) { root._luaReadDone("") }
         onSaved: {
             console.info("[KeybindService] saved generated binds to " + root._luaPath)
+            root._luaSaveDone()
             HyprService.reloadConfig()
         }
         onSaveFailed: function(error) {
             root._luaOnDisk = ""      // unknown now: write again next time
             root._reportLuaSaveFailure(root._luaPath, error)
+            root._luaSaveDone()
         }
+    }
+
+    function _luaSaveDone() {
+        root._luaSaving = false
+        if (!root._luaRewrite) return
+        root._luaRewrite = false
+        Qt.callLater(root._writeLua)
     }
 
     function _luaReadDone(text) {
         if (root._luaRead) return
         root._luaRead = true
         root._luaOnDisk = text
-        root._writeLua()
+        Qt.callLater(root._writeLua)
     }
 
     function _writeLua() {
         // An unreadable keybinds.json must not turn the user's binds into defaults.
         if (!root.loaded || !root._luaRead || root._store.loadStatus === "failed") return
+        if (root._luaSaving) { root._luaRewrite = true; return }
         var text = root._genLua()
         if (text === root._luaOnDisk) return
         root._luaOnDisk = text
+        root._luaSaving = true
         console.info("[KeybindService] writing generated binds to " + root._luaPath)
         root._luaFile.setText(text)
-    }
-
-    // Constant content, so written at most once (when an old file exists).
-    property bool _legacyChecked: false
-    property var _legacyFile: FileView {
-        path: root._legacyLuaPath !== root._luaPath ? root._legacyLuaPath : ""
-        atomicWrites: true
-        printErrors: false
-        onLoaded: {
-            if (root._legacyChecked) return
-            root._legacyChecked = true
-            var want = root._legacyLuaLoader()
-            if (text() !== want) setText(want)
-        }
-        onSaved: {
-            console.info("[KeybindService] saved legacy keybind forwarder to " + root._legacyLuaPath)
-            HyprService.reloadConfig()
-        }
-        onSaveFailed: function(error) { root._reportLuaSaveFailure(root._legacyLuaPath, error) }
-    }
-
-    function _legacyLuaLoader() {
-        function L(v) { return HyprService.luaStr(v) }
-        return [
-            "-- Compatibility forwarder for autostart files from older releases.",
-            "local path = " + L(root._luaPath),
-            "local f = io.open(path, \"r\")",
-            "if f then",
-            "    f:close()",
-            "    local ok, err = pcall(dofile, path)",
-            "    if not ok then print(" + L(Brand.displayName + ": failed to load ") + " .. path .. \": \" .. tostring(err)) end",
-            "end",
-            ""
-        ].join("\n")
     }
 
     function _reportLuaSaveFailure(path, error) {
