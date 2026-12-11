@@ -110,7 +110,6 @@ QtObject {
     property bool networkAllowHover:     PrefsService.globalHoverMode && PrefsService.hoverNetwork
 
     // ── Universal popup behavior settings ─────────────────────────────────────
-    property int  slideDuration:   Anim.transition
     property int  hoverCloseDelay: PrefsService.hoverCloseDelay          // delay after hover leaves before closing
     property int  hoverOpenDelay:  PrefsService.hoverOpenDelay           // delay before hover opens
 

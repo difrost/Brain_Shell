@@ -22,7 +22,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
-import "../components"
 
 QtObject {
     id: root
@@ -35,7 +34,7 @@ QtObject {
         ShellState.userDataDir + "/clipboard_pins.json"
 
     // ── Pins: persistence (atomic, debounced) ─────────────────────────────────
-    property var _pinsStore: JsonStore {
+    property var _pinsStore: DataStore {
         path: root._pinsPath
         fallback: []
         validate: function(d) { return Array.isArray(d) }
@@ -120,15 +119,6 @@ QtObject {
         _copyTextProc.pending = t
         _copyTextProc.stdinEnabled = true
         _copyTextProc.running = true
-    }
-
-    // ── Type: copy first, then wtype after popup closes ────────────────────────
-    property var _wtypeProc: Process { command: []; running: false }
-
-    function typeFromClipboard() {
-        _wtypeProc.command = ["bash", "-c", "sleep 0.35 && wl-paste -n | wtype -"]
-        _wtypeProc.running = false
-        _wtypeProc.running = true
     }
 
     // ── Delete ─────────────────────────────────────────────────────────────────

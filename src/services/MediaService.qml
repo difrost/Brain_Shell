@@ -167,7 +167,6 @@ QtObject {
 
     // ── Playback controls ────────────────────────────────────────────────────
     readonly property bool canToggle: activePlayer?.canTogglePlaying ?? false
-    readonly property bool canNext:   activePlayer?.canGoNext        ?? false
     readonly property bool canPrev:   activePlayer?.canGoPrevious    ?? false
     readonly property bool canSeek:   activePlayer?.canSeek          ?? false
 
@@ -233,14 +232,6 @@ QtObject {
         if (id.indexOf("vlc")      !== -1) return "VLC"
         if (id.indexOf("mpv")      !== -1) return "mpv"
         return player.identity || "Player"
-    }
-
-    // ── Focus redirect: bring player's window to front ───────────────────────
-    // Focus the window that belongs to the active player: match the MPRIS
-    // desktop entry / identity against the Hyprland window class.
-    function focusPlayer() {
-        if (!activePlayer) return
-        HyprService.focusAppWindow([activePlayer.desktopEntry, activePlayer.identity])
     }
 
     // ── Global "any playing" check (for CavaService gating) ──────────────────

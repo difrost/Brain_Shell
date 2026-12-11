@@ -21,9 +21,6 @@ import QtQuick
 import "../"
 
 QtObject {
-    // --Bar Toggle--
-    property bool barEnabled: PrefsService.barEnabled
-
     // -- Bar Sizes --
     property int borderWidth:   PrefsService.borderWidth
     property int cornerRadius:  PrefsService.cornerRadius
@@ -60,7 +57,6 @@ QtObject {
     property int popupPadding:     16
 
     // -- Workspace Dot Sizes --
-    property int wsDotSize:     10
     property int wsActiveWidth: 24
     property int wsSpacing:     6
     property int wsPadding:     8

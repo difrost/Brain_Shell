@@ -52,11 +52,6 @@ Item {
     property real expandOffset: opacity === 1 ? 0 : -Math.round(20 * localScale)
     Behavior on expandOffset { NumberAnimation { duration: Anim.mediumFast; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
 
-    function withAlpha(col, a) {
-        if (!col) return "transparent";
-        return Qt.rgba(col.r, col.g, col.b, a);
-    }
-
     Item {
         anchors.fill: parent
         anchors.leftMargin: root.gap

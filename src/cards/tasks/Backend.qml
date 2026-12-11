@@ -22,7 +22,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../../"
-import "../../components"
 import "../../services"
 
 Item {
@@ -33,12 +32,6 @@ Item {
     property int    nextId:           0
     readonly property string filePath: Paths.userDataDir + "/tasks.json"
 
-    // Backwards-compatible aliases
-    property alias  _tasks:           root.tasks
-    property alias  _nextId:          root.nextId
-    property alias  _filePath:        root.filePath
-    property alias  _newCardIds:      root.newCardIds
-    property alias  _entryDirections: root.entryDirections
 
     // ── Animation tracking ────────────────────────────────────────────────────
     property var newCardIds:          ({})   // id → true  (y slide-in on creation)
@@ -64,7 +57,7 @@ Item {
     // ── Persistence (atomic, debounced) ───────────────────────────────────────
     // A file that cannot be parsed is kept as <file>.corrupt-<timestamp> by
     // the store before the board starts empty.
-    JsonStore {
+    DataStore {
         id: store
         path: root.filePath
         fallback: ({ tasks: [], nextId: 0 })
@@ -81,7 +74,6 @@ Item {
         if (root.filePath === "") return
         store.saveJson({ tasks: root.tasks, nextId: root.nextId })
     }
-    function _save() { save() }
 
     // ── External Confirm Action Hook ──────────────────────────────────────────
     Connections {
@@ -105,7 +97,6 @@ Item {
         save()
         return id
     }
-    function _addTask(col, title) { return addTask(col, title) }
 
     function moveTask(id, dir) {
         var list = root.tasks.slice()
@@ -120,13 +111,11 @@ Item {
         root.tasks = list
         save()
     }
-    function _moveTask(id, dir) { moveTask(id, dir) }
 
     function removeTask(id) {
         root.tasks = root.tasks.filter(function(t) { return t.id !== id })
         save()
     }
-    function _removeTask(id) { removeTask(id) }
 
     function patchTask(id, key, val) {
         var list = root.tasks.slice()
@@ -140,7 +129,6 @@ Item {
         root.tasks = list
         save()
     }
-    function _patchTask(id, key, val) { patchTask(id, key, val) }
 
     function clearColumn(colIdx) {
         root.tasks = root.tasks.filter(function(t) { return t.column !== colIdx })
@@ -154,7 +142,6 @@ Item {
         if (u === "low")    return "#a6e3a1"
         return "transparent"
     }
-    function _urgColor(u) { return urgColor(u) }
 
     function urgLabel(u) {
         if (u === "high")   return "High"
@@ -162,11 +149,9 @@ Item {
         if (u === "low")    return "Low"
         return ""
     }
-    function _urgLabel(u) { return urgLabel(u) }
 
     // ── Due date helpers ──────────────────────────────────────────────────────
     function zp2(n) { return n < 10 ? "0" + n : "" + n }
-    function _zp2(n) { return zp2(n) }
 
     function formatDue(s) {
         if (!s || s === "") return ""
@@ -188,5 +173,4 @@ Item {
         if (timePart !== "") return "Today  " + timePart
         return ""
     }
-    function _formatDue(s) { return formatDue(s) }
 }

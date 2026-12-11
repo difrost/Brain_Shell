@@ -59,7 +59,6 @@ QtObject {
     property string hotspotPassword: "changeme1"
 
     // Sizing & Borders
-    property bool barEnabled: true
     property int borderWidth: 6
     property int cornerRadius: 17
 
@@ -106,7 +105,6 @@ QtObject {
     property string overrideSubtext: "#ccc6b9"
     property string overrideIcon: "#e6e2dd"
 
-    property string _cfgBuf: ""
     
     // Atomic, debounced persistence; a missing file means defaults.
     property var _configFile: DataStore {
@@ -139,7 +137,6 @@ QtObject {
             if (o.hotspotSsid !== undefined) root.hotspotSsid = o.hotspotSsid
             if (o.hotspotPassword !== undefined) root.hotspotPassword = o.hotspotPassword
 
-            if (o.barEnabled !== undefined) root.barEnabled = o.barEnabled
             if (o.borderWidth !== undefined) root.borderWidth = o.borderWidth
             if (o.cornerRadius !== undefined) root.cornerRadius = o.cornerRadius
             if (o.notchHeightLeft !== undefined) root.nhLeft = o.notchHeightLeft
@@ -199,7 +196,6 @@ QtObject {
     onScreenrecSaveDirChanged: if (_loaded) saveConfig()
     onHotspotSsidChanged: if (_loaded) saveConfig()
     onHotspotPasswordChanged: if (_loaded) saveConfig()
-    onBarEnabledChanged: if (_loaded) saveConfig()
     onBorderWidthChanged: if (_loaded) saveConfig()
     onCornerRadiusChanged: if (_loaded) saveConfig()
     onGlobalHoverModeChanged: if (_loaded) saveConfig()
@@ -253,7 +249,6 @@ QtObject {
             screenrecSaveDir: root.screenrecSaveDir,
             hotspotSsid: root.hotspotSsid,
             hotspotPassword: root.hotspotPassword,
-            barEnabled: root.barEnabled,
             borderWidth: root.borderWidth,
             cornerRadius: root.cornerRadius,
             notchHeightLeft: root.nhLeft,

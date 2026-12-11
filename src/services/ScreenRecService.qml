@@ -68,11 +68,6 @@ QtObject {
     readonly property bool selectedBackendAvailable:
         root.backendAvailable[PrefsService.screenrecBackend] !== false
 
-    function backendLabelFor(id) {
-        var b = root.backends.find(function(x) { return x.id === id })
-        return b ? b.label : id
-    }
-
     function probeBackends() {
         _probeProc.running = false
         _probeProc.running = true
@@ -99,19 +94,6 @@ QtObject {
                 root.backendAvailable = map
             }
         }
-    }
-
-    // ── Display helpers ───────────────────────────────────────────────────────
-    readonly property var _captureIcons:  ({ screen: "󰍹", window: "󱂬", region: "󰩭" })
-    readonly property var _captureLabels: ({ screen: "Screen", window: "Window", region: "Region" })
-    readonly property string captureIcon:  _captureIcons[PrefsService.screenrecCaptureTarget]  ?? "󰍹"
-    readonly property string captureLabel: _captureLabels[PrefsService.screenrecCaptureTarget] ?? "Screen"
-
-    readonly property string audioLabel: {
-        if (PrefsService.screenrecAudioMic && PrefsService.screenrecAudioSystem) return "Mic + Sys"
-        if (PrefsService.screenrecAudioMic)                return "Mic"
-        if (PrefsService.screenrecAudioSystem)             return "Sys"
-        return "Non"
     }
 
     // ── Expansion state ─────────────────────────

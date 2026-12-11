@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -19,43 +20,17 @@
 import QtQuick
 import Quickshell.Io
 
-// Tracks auto-cpufreq daemon status, the kernel governor, and current freq.
-//
-// Reading strategy:
-//   1. systemctl is-active auto-cpufreq         → daemonActive
-//   2. cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
-//      → reads ALL cores, picks the dominant governor
-//      → activeProfile: "performance" | "powersave"
-//   3. cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq
-//      → averages kHz across all cores → curFreqStr
+// Kernel CPU governor and average current frequency, polled while `active`.
 //
 // Exposes:
-//   string governor      — dominant sysfs value e.g. "powersave"
-//   string activeProfile — "performance" | "powersave"
-//   bool   daemonActive  — true if auto-cpufreq.service is running
-//   bool   busy
+//   string activeProfile — "performance" | "powersave" (dominant governor)
 //   string curFreqStr    — average frequency e.g. "2.40 GHz"
-//   function setActiveProfile(profile)  — "performance" | "powersave"
 
 QtObject {
     id: root
 
-    property string governor:      "—"
     property string activeProfile: "powersave"
-    property bool   daemonActive:  false
-    property bool   busy:          false
     property string curFreqStr:    "— GHz"
-
-    // ── Daemon status check ───────────────────────────────────────────────────
-    property var _daemonProc: Process {
-        command: ["systemctl", "is-active", "auto-cpufreq"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.daemonActive = text.trim() === "active"
-            }
-        }
-    }
 
     // ── Governor reader (all cores) ───────────────────────────────────────────
     // Picks dominant governor, then maps it to "performance" or "powersave".
@@ -83,7 +58,6 @@ QtObject {
                     }
                 }
 
-                root.governor      = dominant
                 root.activeProfile = (dominant === "performance") ? "performance" : "powersave"
             }
         }
@@ -109,32 +83,6 @@ QtObject {
         }
     }
 
-    // ── Set profile ───────────────────────────────────────────────────────────
-    // Writes the requested governor to all cores via pkexec tee.
-    property var _setProc: Process {
-        command: []
-        running: false
-        onRunningChanged: {
-            if (!running) {
-                root.busy = false
-                root._poll()
-            }
-        }
-    }
-
-    function setActiveProfile(profile) {
-        if (root.busy) return
-        root.busy = true
-
-        var gov = (profile === "performance") ? "performance" : "powersave"
-        // Writing the governor needs root; pkexec prompts via polkit.
-        _setProc.command = ["pkexec", "sh", "-c",
-            "echo \"$1\" | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor >/dev/null",
-            "_", gov]
-        _setProc.running = false
-        _setProc.running = true
-    }
-
     // ── Poll timer ────────────────────────────────────────────────────────────
     property bool active: true
     property var _pollTimer: Timer {
@@ -145,12 +93,10 @@ QtObject {
     }
 
     function _poll() {
-        _govProc.running    = false
-        _govProc.running    = true
-        _freqProc.running   = false
-        _freqProc.running   = true
-        _daemonProc.running = false
-        _daemonProc.running = true
+        _govProc.running  = false
+        _govProc.running  = true
+        _freqProc.running = false
+        _freqProc.running = true
     }
 
     Component.onCompleted: _poll()

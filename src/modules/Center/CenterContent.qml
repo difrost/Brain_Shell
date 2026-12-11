@@ -145,14 +145,6 @@ Item {
 		CavaService.notchMusicVisible = (list.indexOf("music") >= 0 && root._carouselIndex === list.indexOf("music"))
 	}
 
-	// Force-scroll to a specific type regardless of where the user is
-	function _forceScrollTo(type) {
-		var idx = root._items.indexOf(type)
-		if (idx < 0) return
-		root._carouselIndex = idx
-		statusList.contentY = idx * root._itemStride
-	}
-
 	onPlayerChanged: _rebuildItems(player !== null ? "music" : null)
 
 	Connections {

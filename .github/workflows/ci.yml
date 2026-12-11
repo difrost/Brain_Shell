@@ -299,6 +299,7 @@ jobs:
             "src/services/HyprService.qml"
             "src/components/JsonStore.qml"
             "src/cards/Pages.qml"
+            "tools/check.sh"
           )
           FAILED=()
           for f in "${REQUIRED[@]}"; do
@@ -314,6 +315,12 @@ jobs:
             echo "Missing required files: ${FAILED[*]}"
             exit 1
           fi
+
+      - name: Static checks (tools/check.sh)
+        # QML structure, singleton/import/type resolution, repository rule
+        # gates (brand, Lua-only Hyprland, no /tmp, no data in bash -c, card
+        # rules), bash -n and Python syntax. Needs no Qt; fails the build.
+        run: tools/check.sh .
 
       - name: Count QML files per module
         run: |

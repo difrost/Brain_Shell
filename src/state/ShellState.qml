@@ -45,10 +45,6 @@ QtObject {
     property bool dnd:          false
     property bool screenRecord: false
     property bool hotspot:      false
-    property bool airplane:     false
-
-    // WiFi — false when radio is off OR hotspot is using the interface
-    property bool wifiOn:       false
 
     // VPN — set by VPNTab, read by Network.qml bar indicator
     property bool   vpnActive:     false
@@ -78,9 +74,8 @@ QtObject {
         }
     }
 
-    // Single entry point for focus mode (IPC, Quick Settings, boot pref).
+    // Focus mode toggle (IPC, Quick Settings).
     // HyprService reacts to focusMode and adjusts Hyprland gaps.
-    function setFocusMode(on) { root.focusMode = on }
     function toggleFocusMode() { root.focusMode = !root.focusMode }
 
     property bool _bootFocusModeApplied: false

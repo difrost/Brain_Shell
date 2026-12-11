@@ -38,7 +38,6 @@ import "../"
 QtObject {
     id: root
 
-    readonly property bool usingLua: Hyprland.usingLua
     readonly property bool available: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
 
     // Emitted after Hyprland reloaded its config (ours or anyone else's).

@@ -52,10 +52,6 @@ QtObject {
 
     function setWifiEnabled(on) { Networking.wifiEnabled = on }
 
-    property var _wifiMirror: Binding {
-        target: ShellState; property: "wifiOn"; value: root.wifiEnabled && !ShellState.hotspot
-    }
-
     // ── Ethernet / connectivity ───────────────────────────────────────────────
     property bool   ethernet: false
     property string ethernetName: ""

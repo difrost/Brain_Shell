@@ -30,7 +30,6 @@ import Quickshell.Io
 //       onReady: function(data) { root._apply(data) }
 //   }
 //   store.saveJson(obj)      // debounced
-//   store.saveJsonNow(obj)   // immediate
 //
 // ready(data) fires once per path with the parsed file, or with a copy of
 // `fallback` when the file cannot be used:
@@ -71,17 +70,11 @@ FileView {
     printErrors: false
 
     // ── Writing ───────────────────────────────────────────────────────────────
-    function saveJson(value)    { store.save(JSON.stringify(value, null, 2)) }
-    function saveJsonNow(value) { store.saveNow(JSON.stringify(value, null, 2)) }
+    function saveJson(value) { store.save(JSON.stringify(value, null, 2)) }
 
     function save(text) {
         if (!store._queue(text)) return
         _timer.restart()
-    }
-
-    function saveNow(text) {
-        if (!store._queue(text)) return
-        store.flush()
     }
 
     function _queue(text) {

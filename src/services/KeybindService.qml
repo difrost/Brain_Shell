@@ -288,20 +288,6 @@ QtObject {
         return displaced
     }
 
-    function resetBinding(action) {
-        var def = root.defaults[action]
-        if (!def) return []
-        var c = {}
-        c[action] = { mods: def.mods, key: def.key }
-        return root.applyChanges(c)
-    }
-
-    function unbindBinding(action) {
-        var c = {}
-        c[action] = { mods: "", key: "" }
-        return root.applyChanges(c)
-    }
-
     // ── Persistence ───────────────────────────────────────────────────────────
     property var _store: DataStore {
         path: root._jsonPath

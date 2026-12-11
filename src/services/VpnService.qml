@@ -45,7 +45,6 @@ Item {
     property var    _buf:          []
     property bool   _loading:      false
     property bool   _killSwitch:   false  // persisted in-memory; toggle in UI
-    property string _pendingName:  ""     // name being connected (for notif)
     property string _activeName:   ""     // currently active connection name
 
     // ── Disable autoconnect for all WireGuard profiles on first load ──────────
@@ -278,12 +277,6 @@ Item {
         ShellState.vpnActive     = false
         ShellState.vpnConnecting = false
         ShellState.vpnName       = ""
-    }
-
-    function _removeKillSwitch() {
-        // Nothing to undo — nmcli disconnect is the action itself.
-        // Just update state; user reconnects manually if desired.
-        root._killSwitch = false
     }
 
     function _connect(name) {

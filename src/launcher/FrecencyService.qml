@@ -21,7 +21,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
-import "../components"
+import "../services"
 pragma Singleton
 
 QtObject {
@@ -31,7 +31,7 @@ QtObject {
     property bool _loaded: false
 
     // Atomic, debounced persistence (format unchanged).
-    property var _fileView: JsonStore {
+    property var _fileView: DataStore {
         path: ShellState.userDataDir + "/app_frecency.json"
         fallback: ({})
         validate: function(d) { return d !== null && typeof d === "object" && !Array.isArray(d) }

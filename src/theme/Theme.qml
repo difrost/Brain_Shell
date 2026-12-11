@@ -49,8 +49,6 @@ QtObject {
     property color wsUrgent:     Colors.wsUrgent
 
     // Metrics
-    property bool barEnabled: Metrics.barEnabled
-    
     property int borderWidth:   Metrics.borderWidth
     property int cornerRadius:  Metrics.cornerRadius
     property int notchHeight:   Metrics.notchHeight
@@ -82,7 +80,6 @@ QtObject {
     property int popupMaxHeight:  Metrics.popupMaxHeight
     property int popupPadding:     Metrics.popupPadding
 
-    property int wsDotSize:     Metrics.wsDotSize
     property int wsActiveWidth: Metrics.wsActiveWidth
     property int wsSpacing:     Metrics.wsSpacing
     property int wsPadding:     Metrics.wsPadding
