@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -30,6 +31,9 @@ QtObject {
     readonly property string _configDir: Paths.configDir
     readonly property string _luaPath:  _configDir + "/" + Brand.keybindFile + ".lua"
     readonly property string _jsonPath: Paths.userDataDir + "/keybinds.json"
+
+    // JSON is the editable source of truth; Hyprland consumes generated Lua.
+    // Parsing the small overriede JSON is cheaper and safer than editing Lua.
 
     // ── Capture gate ──────────────────────────────────────────────────────────
     // Set true by KeybindsPage while a combo is being recorded.
@@ -224,8 +228,21 @@ QtObject {
         path: root._jsonPath
         onLoaded: root._applyLoaded(text())
         onLoadFailed: function(error) { root._applyLoaded("{}") }
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
     }
-    property var _luaStore: JsonStore { path: root._luaPath; debounce: 0 }
+    property var _luaFile: FileView {
+        path: root._luaPath
+        preload: false
+        atomicWrites: true
+        printErrors: false
+        onSaveFailed: function(error) {
+            var detail = FileViewError.toString(error)
+            console.warn("[KeybindService] failed to save generated Lua bindings " + root._luaPath + ": " + detail)
+            StoreErrorService.report(path, operation, detail)
+        }
+     }
 
     function _applyLoaded(raw) {
         if (root._bindsLoaded) return
@@ -249,7 +266,9 @@ QtObject {
                         if (saved[s].mods !== undefined) merged[s].mods = saved[s].mods
                         if (saved[s].key  !== undefined) merged[s].key  = root._normalizeKey(saved[s].key)
                     }
-                } catch(e) {}
+                } catch(e) {
+                    root._jsonStore.reportError("parse", e)
+                }
                 root.keybinds = merged
                 root._writeFiles()
     }
@@ -337,7 +356,7 @@ QtObject {
     // passed as $2 and written verbatim, so backslashes and quotes in labels
     // survive unchanged.
     function _writeFiles() {
-        root._luaStore.save(_genLua())
+        root._luaFile.setText(_genLua())
     }
 
     function _grouped() {

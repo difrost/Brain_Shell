@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -65,11 +66,20 @@ Item {
         path: root.filePath
         onLoaded: root._parse(text())
         onLoadFailed: function(error) { root._parse("") }   // missing file: empty board
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
     }
 
     // A file that fails to parse is kept as <file>.corrupt before the board
     // starts empty, so the next save cannot silently destroy it.
-    JsonStore { id: corruptBackup; path: root.filePath !== "" ? root.filePath + ".corrupt" : "" }
+    JsonStore {
+        id: corruptBackup
+        path: root.filePath !== "" ? root.filePath + ".corrupt" : ""
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
+    }
 
     function _parse(raw) {
         if (!raw || raw.trim() === "") { root.tasks = []; root.nextId = 0; return }
@@ -78,7 +88,7 @@ Item {
             root.tasks  = o.tasks  || []
             root.nextId = o.nextId || 0
         } catch (e) {
-            console.warn("[KanbanService] tasks.json is not valid JSON; saved a copy as tasks.json.corrupt")
+            store.reportError("parse", e)
             corruptBackup.saveNow(raw)
             root.tasks  = []
             root.nextId = 0

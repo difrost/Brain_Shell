@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -112,6 +113,9 @@ QtObject {
         path: ShellState.userDataDir + "/shell_prefs.json"
         onLoaded: root._parse(text())
         onLoadFailed: function(error) { root._parse("") }
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
     }
 
     function _parse(raw) {
@@ -178,7 +182,9 @@ QtObject {
             if (o.overrideText !== undefined) root.overrideText = o.overrideText
             if (o.overrideSubtext !== undefined) root.overrideSubtext = o.overrideSubtext
             if (o.overrideIcon !== undefined) root.overrideIcon = o.overrideIcon
-        } catch(e) {}
+        } catch(e) {
+            root._configFile.reportError("parse", e)
+        }
         root._loaded = true
                 root.loaded()
     }

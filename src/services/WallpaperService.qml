@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -143,6 +144,9 @@ QtObject {
         path: root.configPath
         onLoaded: root._readConfig(text())
         onLoadFailed: function(error) { root._readConfig("") }
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
     }
 
     function _readConfig(raw) {
@@ -155,7 +159,7 @@ QtObject {
                 if (obj.wallpaperDir && obj.wallpaperDir !== "") root.wallpaperDir = obj.wallpaperDir
                 if (obj.scheme       && obj.scheme       !== "") root.scheme       = obj.scheme
             } catch (e) {
-                console.warn("[WallpaperService] invalid wallpaper.json; using defaults")
+                root._configStore.reportError("parse", e)
             }
         }
         if (root.currentWall === "") {

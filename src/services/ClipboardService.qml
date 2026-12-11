@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -38,9 +39,15 @@ QtObject {
         path: root._pinsPath
         onLoaded: {
             try   { root.pinned = JSON.parse(text().trim() || "[]") }
-            catch (e) { console.warn("[ClipboardService] invalid clipboard_pins.json"); root.pinned = [] }
+            catch (e) {
+                root._pinsStore.reportError("parse", e)
+                root.pinned = []
+            }
         }
         onLoadFailed: function(error) { root.pinned = [] }
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
     }
 
     function _savePins() {

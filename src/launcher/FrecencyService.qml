@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -37,12 +38,15 @@ QtObject {
             try {
                 root._data = content.trim() === "" ? {} : JSON.parse(content)
             } catch (e) {
-                console.warn("FrecencyService: JSON parse error:", e)
+                root._fileView.reportError("parse", e)
                 root._data = {}
             }
             root._loaded = true
         }
         onLoadFailed: function(error) { root._data = {}; root._loaded = true }
+        onErrorReported: function(operation, path, details) {
+            StoreErrorService.report(path, operation, details)
+        }
     }
 
     function _save() {

@@ -36,6 +36,8 @@ import Quickshell.Io
 FileView {
     id: store
 
+    signal errorReported(string operation, string path, string details)
+    
     property int debounce: 300
     property string _pending: ""
     property bool _dirty: false
@@ -62,8 +64,20 @@ FileView {
         store.setText(store._pending)
     }
 
-    onSaveFailed: function(error) {
-        console.warn("[JsonStore] failed to save " + store.path + ": " + FileViewError.toString(error))
+    function reportError(operation, detail) {
+        var message = String(detail)
+        console.warn("[JsonStore] failed to " + operation + " " + store.path + ": " + message)
+        store.errorReported(operation, store.path, message)
+    }
+
+    property var _errorConnections: Connections {
+        target: store
+        function onLoadFailed(error) {
+            store.reportError("load", FileViewError.toString(error))
+        }
+        function onSaveFailed(error) {
+            store.reportError("save", FileViewError.toString(error))
+        }
     }
 
     property Timer _timer: Timer {

@@ -20,6 +20,7 @@ singleton WifiService   services/WifiService.qml
 singleton VpnService    services/VpnService.qml
 singleton HotspotService services/HotspotService.qml
 singleton QuickTogglesService services/QuickTogglesService.qml
+singleton StoreErrorService services/StoreErrorService.qml
 singleton Pages         cards/Pages.qml
 singleton SystemBackend cards/system/Backend.qml
 singleton LauncherState launcher/LauncherState.qml
