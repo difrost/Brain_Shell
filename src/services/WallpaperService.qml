@@ -140,28 +140,19 @@ QtObject {
 
     // ── Config (atomic, debounced) — loaded on startup, then refresh() ────────
     property bool _configRead: false
-    property var _configStore: JsonStore {
+    property var _configStore: DataStore {
         path: root.configPath
-        onLoaded: root._readConfig(text())
-        onLoadFailed: function(error) { root._readConfig("") }
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
-        }
+        fallback: ({})
+        validate: function(d) { return d !== null && typeof d === "object" && !Array.isArray(d) }
+        onReady: function(data) { root._readConfig(data) }
     }
 
-    function _readConfig(raw) {
+    function _readConfig(obj) {
         if (root._configRead) return        // only the initial load drives startup
         root._configRead = true
-        if (raw && raw.trim() !== "") {
-            try {
-                var obj = JSON.parse(raw)
-                if (obj.currentWall  && obj.currentWall  !== "") root.currentWall  = obj.currentWall
-                if (obj.wallpaperDir && obj.wallpaperDir !== "") root.wallpaperDir = obj.wallpaperDir
-                if (obj.scheme       && obj.scheme       !== "") root.scheme       = obj.scheme
-            } catch (e) {
-                root._configStore.reportError("parse", e)
-            }
-        }
+        if (typeof obj.currentWall  === "string" && obj.currentWall  !== "") root.currentWall  = obj.currentWall
+        if (typeof obj.wallpaperDir === "string" && obj.wallpaperDir !== "") root.wallpaperDir = obj.wallpaperDir
+        if (typeof obj.scheme       === "string" && obj.scheme       !== "") root.scheme       = obj.scheme
         if (root.currentWall === "") {
             var defaultWall = Paths.installDir + "/src/assets/wallpapers/" + Brand.defaultWallpaperPrefix + "0.png"
             root.apply(defaultWall)

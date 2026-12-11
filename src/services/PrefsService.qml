@@ -109,23 +109,15 @@ QtObject {
     property string _cfgBuf: ""
     
     // Atomic, debounced persistence; a missing file means defaults.
-    property var _configFile: JsonStore {
+    property var _configFile: DataStore {
         path: ShellState.userDataDir + "/shell_prefs.json"
-        onLoaded: root._parse(text())
-        onLoadFailed: function(error) { root._parse("") }
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
-        }
+        fallback: ({})
+        validate: function(d) { return d !== null && typeof d === "object" && !Array.isArray(d) }
+        onReady: function(data) { root._apply(data) }
     }
 
-    function _parse(raw) {
-        if (!raw || raw.trim() === "") {
-            root._loaded = true
-                root.loaded()
-            return
-        }
+    function _apply(o) {
         try {
-            var o = JSON.parse(raw)
             if (o.bootFocusMode !== undefined) root.bootFocusMode = o.bootFocusMode
             if (o.focusModeHoverExpand !== undefined) root.focusModeHoverExpand = o.focusModeHoverExpand
             if (o.defaultDashboardTab !== undefined) root.defaultDashboardTab = o.defaultDashboardTab
@@ -186,7 +178,7 @@ QtObject {
             root._configFile.reportError("parse", e)
         }
         root._loaded = true
-                root.loaded()
+        root.loaded()
     }
 
     onBootFocusModeChanged: if (_loaded) saveConfig()
@@ -235,9 +227,9 @@ QtObject {
     onOverrideSubtextChanged: if (_loaded) saveConfig()
     onOverrideIconChanged: if (_loaded) saveConfig()
 
-    // Called from many change handlers . Buld the JSON after the current
-    // change has propagated (deliver bindings sucha as notchHeight* may not be
-    // re-evaluated yet inside a handler); Qt.callLater alsp coalesces bursts.
+    // Called from many change handlers. Build the JSON after the current
+    // change has propagated (derived bindings such as notchHeight* may not be
+    // re-evaluated yet inside a handler); Qt.callLater also coalesces bursts.
     function saveConfig() { Qt.callLater(root._writeConfig) }
 
     function _writeConfig() {

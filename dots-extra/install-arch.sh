@@ -477,7 +477,8 @@ local config_dir = os.getenv("${BRAND_ENV_PREFIX}CONFIG_DIR")
 if not config_dir or config_dir == "" then
     config_dir = os.getenv("HOME") .. "/.config/$BRAND_DIR_NAME"
 end
-dofile(config_dir .. "/$BRAND_AUTOSTART_FILE")
+local ok, err = pcall(dofile, config_dir .. "/$BRAND_AUTOSTART_FILE")
+if not ok then print("$BRAND_DISPLAY_NAME: failed to startup config: " .. tostring(err)) end
 EOF
                 echo "$_END_MARK_LUA"
             } >> "$HYPRLAND_CONF"

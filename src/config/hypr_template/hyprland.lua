@@ -41,7 +41,9 @@ require("config.rules")
 local f = io.popen('ls -1 ~/.config/hypr/lua.d/*.lua 2>/dev/null')
 if f then
     for file in f:lines() do
-        dofile(file)
+        -- One broken file must not stop the rest of the config.
+        local ok, err = pcall(dofile, file)
+        if not ok then print("failed to load " .. file .. ": " .. tostring(err)) end
     end
     f:close()
 end

@@ -33,24 +33,13 @@ QtObject {
     // Atomic, debounced persistence (format unchanged).
     property var _fileView: JsonStore {
         path: ShellState.userDataDir + "/app_frecency.json"
-        onLoaded: {
-            var content = text()
-            try {
-                root._data = content.trim() === "" ? {} : JSON.parse(content)
-            } catch (e) {
-                root._fileView.reportError("parse", e)
-                root._data = {}
-            }
-            root._loaded = true
-        }
-        onLoadFailed: function(error) { root._data = {}; root._loaded = true }
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
-        }
+        fallback: ({})
+        validate: function(d) { return d !== null && typeof d === "object" && !Array.isArray(d) }
+        onReady: function(data) { root._data = data; root._loaded = true }
     }
 
     function _save() {
-        root._fileView.save(JSON.stringify(root._data))
+        root._fileView.saveJson(root._data)
     }
 
     function recordLaunch(appId) {

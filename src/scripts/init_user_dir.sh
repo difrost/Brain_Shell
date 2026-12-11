@@ -111,7 +111,11 @@ if not bs_config_dir or bs_config_dir == "" then
 end
 local bs_autostart = bs_config_dir .. "/$BRAND_AUTOSTART_FILE"
 local f = io.open(bs_autostart, "r")
-if f then f:close(); dofile(bs_autostart) end
+if f then
+    f:close()
+    local ok, err = pcall(dofile, bs_autostart)
+    if not ok then print("$BRAND_DISPLAY_NAME: failed to load " .. bs_autostart .. ": " .. tostring(err)) end
+end
 -- <<< $BRAND_DISPLAY_NAME Autostart & Integration <<<
 EOF
 }

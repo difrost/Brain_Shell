@@ -23,6 +23,7 @@ import Quickshell
 import Quickshell.Io
 import "../../"
 import "../../components"
+import "../../services"
 
 Item {
     id: root
@@ -61,43 +62,24 @@ Item {
     }
 
     // ── Persistence (atomic, debounced) ───────────────────────────────────────
+    // A file that cannot be parsed is kept as <file>.corrupt-<timestamp> by
+    // the store before the board starts empty.
     JsonStore {
         id: store
         path: root.filePath
-        onLoaded: root._parse(text())
-        onLoadFailed: function(error) { root._parse("") }   // missing file: empty board
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
+        fallback: ({ tasks: [], nextId: 0 })
+        validate: function(d) {
+            return d !== null && typeof d === "object" && (d.tasks === undefined || Array.isArray(d.tasks))
         }
-    }
-
-    // A file that fails to parse is kept as <file>.corrupt before the board
-    // starts empty, so the next save cannot silently destroy it.
-    JsonStore {
-        id: corruptBackup
-        path: root.filePath !== "" ? root.filePath + ".corrupt" : ""
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
-        }
-    }
-
-    function _parse(raw) {
-        if (!raw || raw.trim() === "") { root.tasks = []; root.nextId = 0; return }
-        try {
-            var o = JSON.parse(raw)
-            root.tasks  = o.tasks  || []
-            root.nextId = o.nextId || 0
-        } catch (e) {
-            store.reportError("parse", e)
-            corruptBackup.saveNow(raw)
-            root.tasks  = []
-            root.nextId = 0
+        onReady: function(data) {
+            root.tasks  = data.tasks  || []
+            root.nextId = data.nextId || 0
         }
     }
 
     function save() {
         if (root.filePath === "") return
-        store.save(JSON.stringify({ tasks: root.tasks, nextId: root.nextId }))
+        store.saveJson({ tasks: root.tasks, nextId: root.nextId })
     }
     function _save() { save() }
 

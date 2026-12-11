@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -28,8 +29,8 @@ Item {
 
     property string action:       ""
     property bool   isCapturing:  false
-    property var    pendingCombo: null   // { mods, key } or null
-    property var    pendingMap:   ({})
+    property bool   isPending:    false   // a change for this action is staged
+    property var    effectiveMap: ({})    // saved binds with staged changes applied
     property bool   anyCapturing: false
 
     signal requestCapture()
@@ -47,59 +48,64 @@ Item {
     property int    _lastModScan: 0
     property bool   _hadNonMod:   false
 
-    // Derived from service + pending
+    // Derived from service + staged state
     readonly property var    _b:         KeybindService.keybinds[action]
-    readonly property var    _def:       KeybindService._defaults[action]
-    readonly property bool   _isUnbound: br._pillText === "Unbound"
-    readonly property bool   _isPending: br.pendingCombo !== null && br.pendingCombo !== undefined
-    readonly property bool   _isDefault: {
-        if (!br._def) return true
-        var m = br._isPending ? br.pendingCombo.mods : (br._b ? br._b.mods : "")
-        var k = br._isPending ? br.pendingCombo.key  : (br._b ? br._b.key  : "")
-        return m === br._def.mods && k === br._def.key
-    }
-    readonly property string _bindText: {
-        if (!br._b || br._b.key === "") return "Unbound"
-        var k = br._displayKey(br._b.key)
-        return br._b.mods ? br._b.mods + " + " + k : k
-    }
-    // Show pending value in the pill when set
+    readonly property var    _def:       KeybindService.defaults[action]
+    readonly property var    _cur:       br.effectiveMap[action] || br._b || ({ mods: "", key: "" })
+    readonly property bool   _isUnbound: br._cur.key === ""
+    readonly property bool   _isPending: br.isPending
+    readonly property bool   _isDefault: !br._def
+        || KeybindService.comboKey(br._cur.mods, br._cur.key) === KeybindService.comboKey(br._def.mods, br._def.key)
     readonly property string _pillText: {
-        if (br._isPending) {
-            if (br.pendingCombo.key === "") return "Unbound"
-            var k = br._displayKey(br.pendingCombo.key)
-            return br.pendingCombo.mods ? br.pendingCombo.mods + " + " + k : k
-        }
-        return br._bindText
+        if (br._isUnbound) return "Unbound"
+        var k = br._displayKey(br._cur.key)
+        return br._cur.mods ? br._cur.mods + " + " + k : k
     }
-    readonly property bool   _savedDupe: KeybindService.isDuplicate(action)
+    // Warnings for the current (staged or saved) combo
+    readonly property string _dupeLabel: br._isUnbound ? ""
+        : KeybindService.conflictIn(br.effectiveMap, br.action, br._cur.mods, br._cur.key)
+    readonly property string _hyprDupeLabel: br._isUnbound ? ""
+        : KeybindService.hyprConflict(br._cur.mods, br._cur.key)
+    readonly property bool   _savedDupe: br._dupeLabel !== ""
+    readonly property string _warningText: br._dupeLabel !== "" ? br._dupeLabel
+        : br._hyprDupeLabel !== "" ? "Hyprland: " + br._hyprDupeLabel : ""
 
     readonly property bool   _interactive: !br.anyCapturing || br.isCapturing
 
-    // Live conflict: service binds → pending map → Hyprland binds (in that order)
+    // Live conflict while capturing: reserved combo, other shell actions
+    // (including staged changes), then Hyprland binds.
+    readonly property string _reservedLabel: br.capturedKey === "" ? ""
+        : KeybindService.reservedConflict(br.capturedMods, br.capturedKey)
     readonly property string _conflictLabel: {
-        if (!br.capturedKey || br.capturedKey.toUpperCase() === "UNKNOWN") return ""
-        var c = KeybindService.wouldConflict(br.action, br.capturedMods, br.capturedKey)
+        if (br.capturedKey === "") return ""
+        if (br._reservedLabel !== "") return br._reservedLabel
+        var c = KeybindService.conflictIn(br.effectiveMap, br.action, br.capturedMods, br.capturedKey)
         if (c !== "") return c
-        // Cross-check against other pending entries
-        var myEffMods = KeybindService._effectiveMods(br.capturedMods, br.capturedKey)
-        var myKey = KeybindService._normalizeKey(br.capturedKey).toUpperCase()
-        var combo = KeybindService._modsToMask(myEffMods) + "+" + myKey
-        var pkeys = Object.keys(br.pendingMap || {})
-        for (var i = 0; i < pkeys.length; i++) {
-            if (pkeys[i] === br.action) continue
-            var p = br.pendingMap[pkeys[i]]
-            if (!p) continue
-            var pEffMods = KeybindService._effectiveMods(p.mods, p.key)
-            var pKey = KeybindService._normalizeKey(p.key).toUpperCase()
-            if (KeybindService._modsToMask(pEffMods) + "+" + pKey === combo) {
-                var lbl = KeybindService.keybinds[pkeys[i]]
-                return (lbl ? lbl.label : pkeys[i]) + " (pending)"
-            }
-        }
-        return KeybindService.wouldConflictHypr(br.action, br.capturedMods, br.capturedKey)
+        var h = KeybindService.hyprConflict(br.capturedMods, br.capturedKey)
+        return h !== "" ? "Hyprland: " + h : ""
     }
     readonly property bool _hasConflict: _conflictLabel !== ""
+
+    // Records the combo and accepts it when it is free. Waits for the first
+    // Hyprland binds snapshot so a conflict cannot slip through; the
+    // Connections below retries once it arrives.
+    function _capture(mods, key) {
+        br.capturedMods = mods
+        br.capturedKey  = key
+        br._tryAccept()
+    }
+
+    function _tryAccept() {
+        if (!br.isCapturing || br.capturedKey === "" || !KeybindService.hyprBindsReady) return
+        if (br._hasConflict) return     // stay open, show the conflict
+        br.captureAccepted(br.capturedMods, br.capturedKey)
+        br.releaseCapture()
+    }
+
+    Connections {
+        target: KeybindService
+        function onHyprBindsReadyChanged() { br._tryAccept() }
+    }
 
     height: isCapturing ? Math.round(58 * localScale) : Math.round(36 * localScale)
     clip: true
@@ -114,7 +120,6 @@ Item {
             br._hadNonMod   = false
             br.capturedMods = ""
             br.capturedKey  = ""
-            KeybindService.loadHyprBinds()   // refresh for conflict detection
             Qt.callLater(function() { _captureArea.forceActiveFocus() })
         }
     }
@@ -171,16 +176,7 @@ Item {
                 if (!br._hadNonMod && br._isSoloMod(event, targetKey) && br.capturedKey === "") {
                     var modKey = br._modKeyName(targetKey, targetScan)
                     if (modKey !== "") {
-                        var m = ""
-                        var k = modKey
-                        br.capturedMods = m
-                        br.capturedKey  = k
-                        if (KeybindService.wouldConflict(br.action, m, k) === ""
-                            && KeybindService.wouldConflictHypr(br.action, m, k) === ""
-                            && !_hasPendingConflict(m, k)) {
-                            br.captureAccepted(m, k)
-                            br.releaseCapture()
-                        }
+                        br._capture("", modKey)
                         return
                     }
                 }
@@ -194,39 +190,11 @@ Item {
                 return
             }
 
-            // Non-modifier key release
+            // Non-modifier key release; keys Hyprland cannot name are ignored
             var k = br._keyName(event)
-            if (k !== "" && k.toUpperCase() !== "UNKNOWN") {
-                var m = br._mods(br._pressedMods)
-                br.capturedMods = m
-                br.capturedKey  = k
-                // Auto-accept when valid: no service conflict,
-                // no pending-map conflict, no Hyprland conflict
-                if (KeybindService.wouldConflict(br.action, m, k) === ""
-                    && KeybindService.wouldConflictHypr(br.action, m, k) === ""
-                    && !_hasPendingConflict(m, k)) {
-                    br.captureAccepted(m, k)
-                    br.releaseCapture()
-                }
-                // else: stay open, show conflict warning
+            if (k !== "" && KeybindService.normalizeKey(k)) {
+                br._capture(br._mods(br._pressedMods), KeybindService.normalizeKey(k))
             }
-        }
-
-        // Returns true if mods+key collides with any OTHER pending entry
-        function _hasPendingConflict(mods, key) {
-            var myEffMods = KeybindService._effectiveMods(mods, key)
-            var myKey = KeybindService._normalizeKey(key).toUpperCase()
-            var combo = KeybindService._modsToMask(myEffMods) + "+" + myKey
-            var pkeys = Object.keys(br.pendingMap || {})
-            for (var i = 0; i < pkeys.length; i++) {
-                if (pkeys[i] === br.action) continue
-                var p = br.pendingMap[pkeys[i]]
-                if (!p) continue
-                var pEffMods = KeybindService._effectiveMods(p.mods, p.key)
-                var pKey = KeybindService._normalizeKey(p.key).toUpperCase()
-                if (KeybindService._modsToMask(pEffMods) + "+" + pKey === combo) return true
-            }
-            return false
         }
     }
 
@@ -249,18 +217,18 @@ Item {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: Math.round(6 * localScale)
 
-            // Saved duplicate warning
+            // Duplicate / Hyprland conflict warning
             Text {
-                visible: br._savedDupe
+                visible: br._warningText !== ""
                 anchors.verticalCenter: parent.verticalCenter
-                text:           "⚠ " + KeybindService.conflictsWith(br.action)
+                text:           "⚠ " + br._warningText
                 font.pixelSize: Math.round(9 * localScale)
                 color:          Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.75)
             }
 
             // Clear bind
             Rectangle {
-                visible: br._pillText !== "Unbound"
+                visible: !br._isUnbound
                 width: Math.round(22 * localScale); height: Math.round(22 * localScale); radius: Math.round(6 * localScale)
                 color: _clrH.hovered ? Qt.rgba(Theme.text.r,Theme.text.g,Theme.text.b,0.09) : "transparent"
                 Behavior on color { ColorAnimation { duration: Anim.fast} }
@@ -415,6 +383,7 @@ Item {
             height: Math.round(22 * br.localScale)
             localScale: br.localScale
             conflictLabel: br._conflictLabel
+            canOverride: br._reservedLabel === ""
             active: br.capturedKey !== "" && br._hasConflict
             onDismissed: br.releaseCapture()
             onOverrideAccepted: {

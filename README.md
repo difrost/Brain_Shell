@@ -420,7 +420,11 @@ if not config_dir or config_dir == "" then
 end
 local kb_path = config_dir .. "/ShellKeybindings.lua"
 local f = io.open(kb_path, "r")
-if f then f:close(); dofile(kb_path) end
+if f then
+    f.close()
+    -- A broken keybind file must not stop the rest of the Hyprland config.
+    local ok, err = pcall(dofile, kb_path)
+    if not ok then print("Shell: failed to load " .. kb_path .. ": " .. tostring(err)) end
 ```
 
 If Brain Shell is **not** started by systemd (i.e., `systemd.enable = false` or using the NixOS system module without Home Manager), also add the autostart hook:

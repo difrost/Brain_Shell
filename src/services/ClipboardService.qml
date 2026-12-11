@@ -37,21 +37,13 @@ QtObject {
     // ── Pins: persistence (atomic, debounced) ─────────────────────────────────
     property var _pinsStore: JsonStore {
         path: root._pinsPath
-        onLoaded: {
-            try   { root.pinned = JSON.parse(text().trim() || "[]") }
-            catch (e) {
-                root._pinsStore.reportError("parse", e)
-                root.pinned = []
-            }
-        }
-        onLoadFailed: function(error) { root.pinned = [] }
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
-        }
+        fallback: []
+        validate: function(d) { return Array.isArray(d) }
+        onReady: function(data) { root.pinned = data }
     }
 
     function _savePins() {
-        root._pinsStore.save(JSON.stringify(root.pinned))
+        root._pinsStore.saveJson(root.pinned)
     }
 
     // ── History: list ──────────────────────────────────────────────────────────

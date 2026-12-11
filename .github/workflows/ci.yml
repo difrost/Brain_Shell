@@ -119,11 +119,6 @@ jobs:
         run: |
           shellcheck --severity=warning src/scripts/*.sh
 
-      - name: Lint Python scripts
-        run: |
-          python3 -m py_compile src/scripts/hypr_binds.py
-          echo "✓ hypr_binds.py syntax OK"
-
       - name: Validate QML syntax and existence
         run: |
           command -v qmllint >/dev/null || { echo "✗ qmllint not found"; exit 1; }
@@ -295,7 +290,6 @@ jobs:
             "src/windows/SurfaceInputManager.qml"
             "src/components/SurfaceShape.qml"
             "src/popups/Dashboard.qml"
-            "src/scripts/hypr_binds.py"
             "src/scripts/screenshot.sh"
             "src/scripts/PowerControl.sh"
             "src/scripts/init_user_dir.sh"

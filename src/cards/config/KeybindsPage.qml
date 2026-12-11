@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -28,56 +29,58 @@ Item {
     property bool showHyprlandKeybinds: false
 
     onShowHyprlandKeybindsChanged: {
-        if (showHyprlandKeybinds) KeybindService.loadHyprBinds()
+        if (showHyprlandKeybinds) KeybindService.refreshHyprBinds()
     }
 
     // ── Capture state ─────────────────────────────────────────────────────────
     property string _capturing: ""
     readonly property bool anyCapturing: _capturing !== ""
 
-    // Keep KeybindService in sync so external handlers can observe it.
-    // In ShellState / Popups, watch KeybindService.isCapturing and dispatch:
-    //   true  →  hyprctl dispatch submap, clean
-    //   false →  hyprctl dispatch submap, reset
+    // KeybindService switches Hyprland to the capture submap while true.
     onAnyCapturingChanged: KeybindService.isCapturing = anyCapturing
+    // Never leave Hyprland in the capture submap behind a hidden editor.
+    onVisibleChanged: if (!visible) _capturing = ""
+    Component.onDestruction: if (anyCapturing) KeybindService.isCapturing = false
+
+    Connections {
+        target: KeybindService
+        function onCaptureAborted() { root._capturing = "" }
+    }
 
     // ── Pending changes ───────────────────────────────────────────────────────
+    // action -> { mods, key }; key "" stages an unbind. `_effective` is the
+    // saved state with the staged changes applied: what Save would produce.
     property var  _pending:   ({})
     readonly property bool hasPending: Object.keys(_pending).length > 0
+    readonly property var  _effective: KeybindService.overlay(_pending)
 
-    function _addPending(action, mods, key) {
-        if (!key || key === "" || key.toUpperCase() === "UNKNOWN") return
+    // Stages mods+key for `action`. Other actions on the same combo are
+    // staged as unbound (the user confirmed the conflict), and entries that
+    // match the saved state are dropped.
+    function _stage(action, mods, key) {
         var copy = Object.assign({}, _pending)
         copy[action] = { mods: mods, key: key }
-        _pending = copy
-    }
-
-    function _clearPending(action) {
-        var copy = Object.assign({}, _pending)
-        delete copy[action]
-        _pending = copy
-    }
-
-	function _applyPending() {
-        var ks = Object.keys(_pending)
-        for (var i = 0; i < ks.length; i++) {
-            var m = _pending[ks[i]].mods
-            var k = _pending[ks[i]].key
-            if (!k || k === "" || k.toUpperCase() === "UNKNOWN") continue
-            if (m === "" && k === "") {
-                KeybindService.unbindBinding(ks[i])
-            } else {
-                KeybindService.updateBinding(ks[i], m, k)
-            }
+        var others = KeybindService.conflictsIn(_effective, action, mods, key)
+        for (var i = 0; i < others.length; i++) copy[others[i]] = { mods: "", key: "" }
+        var ks = Object.keys(copy)
+        for (var j = 0; j < ks.length; j++) {
+            var saved = KeybindService.keybinds[ks[j]]
+            var c = copy[ks[j]]
+            if (saved && KeybindService.comboKey(saved.mods, saved.key) === KeybindService.comboKey(c.mods, c.key))
+                delete copy[ks[j]]
         }
+        _pending = copy
+    }
+
+    function _applyPending() {
+        KeybindService.applyChanges(_pending)
         _pending = {}
-        KeybindService.saveAndReload()
     }
 
     // ── Groups ────────────────────────────────────────────────────────────────
     readonly property var _groups: {
         var groups = {}; var order = []
-        var defs = KeybindService._defaults
+        var defs = KeybindService.defaults
         var ks   = Object.keys(defs)
         for (var i = 0; i < ks.length; i++) {
             var g = defs[ks[i]].group
@@ -218,27 +221,20 @@ Item {
                                 localScale:   root.localScale
                                 action:       modelData
                                 isCapturing:  root._capturing === modelData
-                                pendingCombo: root._pending[modelData] || null
-                                pendingMap:   root._pending
+                                isPending:    root._pending[modelData] !== undefined
+                                effectiveMap: root._effective
                                 anyCapturing: root.anyCapturing
                                 onRequestCapture: root._capturing = modelData
                                 onReleaseCapture: root._capturing = ""
                                 onCaptureAccepted: function(newMods, newKey) {
-                                    root._addPending(_br.action, newMods, newKey)
+                                    root._stage(_br.action, newMods, newKey)
                                 }
                                 onClearRequested: function(act) {
-                                    root._addPending(act, "", "")
+                                    root._stage(act, "", "")
                                 }
                                 onResetRequested: function(act) {
-                                    if (_br._isPending) {
-                                        var def = KeybindService._defaults[act]
-                                        if (_br._b && _br._b.mods === def.mods && _br._b.key === def.key)
-                                            root._clearPending(act)
-                                        else
-                                            root._addPending(act, def.mods, def.key)
-                                    } else {
-                                        KeybindService.resetBinding(act)
-                                    }
+                                    var def = KeybindService.defaults[act]
+                                    root._stage(act, def.mods, def.key)
                                 }
                             }
                         }
@@ -254,7 +250,7 @@ Item {
             spacing: Math.round(32 * localScale)
             
             Repeater {
-                model: root._getHyprGroups()
+                model: root._hyprGroups
                 delegate: SettingsGroup {
                     required property var modelData
                     required property int index
@@ -318,7 +314,7 @@ Item {
         return p.join(" + ")
     }
 
-    function _getHyprGroups() {
+    readonly property var _hyprGroups: {
         var groups = {
             "Launch Applications": [],
             "Close / Exit": [],
@@ -326,16 +322,14 @@ Item {
             "Window Management": [],
             "Other": []
         }
-        var binds = KeybindService._hyprBinds || []
+        // KeybindService already leaves out the shell's own binds.
+        var binds = KeybindService.hyprBinds
         for (var i = 0; i < binds.length; i++) {
             var b = binds[i]
-            if (b.submap !== "" && b.submap_universal !== "true") continue
-            
+            if (b.submap && !b.submap_universal) continue
+
             var d = (b.dispatcher || "Unknown").toLowerCase()
-            
-            // Ignore the shell's own binds
-            if (d === "exec" && b.arg && (b.arg.indexOf("qs ipc") !== -1 || b.arg.indexOf("quickshell ipc") !== -1 || b.arg.indexOf(Brand.cliCommand + " ipc") !== -1)) continue
-            
+
             var groupName = "Other"
             if (d === "exec") {
                 groupName = "Launch Applications"
@@ -347,7 +341,7 @@ Item {
                 groupName = "Window Management"
             }
             
-            var modsStr = b.mods_str !== undefined ? b.mods_str : root._maskToMods(b.modmask)
+            var modsStr = root._maskToMods(b.modmask)
             var k = b.key
             if (k === "") k = "Unknown"
             var bindStr = modsStr ? (modsStr + " + " + k) : k

@@ -12,3 +12,4 @@ singleton WallpaperService WallpaperService.qml
 singleton BrightnessService BrightnessService.qml
 singleton NetworkService NetworkService.qml
 singleton WorkspaceService WorkspaceService.qml
+DataStore DataStore.qml

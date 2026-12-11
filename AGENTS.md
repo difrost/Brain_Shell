@@ -36,8 +36,16 @@ Notes for contributors and coding agents working on this fork of Brain Shell.
   reload), `NetworkService`/`WifiService` (Quickshell.Networking), `BluetoothService`
   (Quickshell.Bluetooth), `VpnService`, `HotspotService`, `QuickTogglesService`,
   `PrefsService`, `WallpaperService`, `KeybindService`, ...
-- Persistence: `components/JsonStore.qml` (FileView, atomic + debounced writes). Never
-  write files with shell commands.
+- Persistence: `services/DataStore.qml` (a `components/JsonStore.qml` that reports errors
+  through `StoreErrorService`). It parses the file, hands consumers the data or their
+  `fallback` via `onReady`, keeps unparseable files as `<file.corrupt-<timestamp>`, refuses
+  writes after a failed load and writes atomically + debounced. A missing file is a normal
+  first run, not an error. Never write files with shell command.
+- Keybindings: `KeybindService` owns `keybinds.josn` (overrides of its defaults;
+  `{ mods: "", key: ""}` = unbound) and generates `ShellKeybindings.lua`, rewriting it and
+  reloading Hyprland only when the content changes. Editors stage changes and call
+  `applyChanges()` once; combos are compared with `comboKey()`. Every `dofile` of a
+  generated or user-copied Lua file goes through `pcall`.
 - Popups are created on first open (`components/LazyPopup.qml`); with
   `popupScreenMode: "focused"` each `DynamicSurface` uses its per-screen view
   (`sActiveContent`, `sIs*Expanded`) of `SurfaceState`.

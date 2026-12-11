@@ -27,7 +27,9 @@ let
     local f = io.open(kb_path, "r")
     if f then
         f:close()
-        dofile(kb_path)
+        -- A broken keybind file must not stop the rest of the Hyprland config.
+        local ok, err = pcall(dofile, kb_path)
+        if not ok then print("${brand.displayName}: failed to load " .. kb_path .. ": " .. tostring(err)) end
     end
   '';
   luaExecOnce = ''

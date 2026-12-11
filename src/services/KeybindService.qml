@@ -22,47 +22,49 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../"
-import "../components"
 
+// Shell keybindings.
+//
+// keybinds.json (overrides of `defaults` only; { mods: "", key: "" } is an
+// explicit unbind) is the editable source of truth. Hyprland consumes the
+// generated ShellKeybindings.lua; it is rewritten (and Hyprland reloaded)
+// only when its content changes.
+//
+// A combo is identified by comboKey(mods, key): the modifier mask plus the
+// upper-cased key. Changes are applied as one transaction (applyChanges), so
+// swaps work and any other action left on a combo taken by a changed one is
+// unbound.
 QtObject {
     id: root
 
-    signal hyprlandReloadRequested()
+    // Hyprland left the capture submap on its own (emergency exit, config
+    // reload) while a combo was being recorded; the editor should stop.
+    signal captureAborted()
 
-    readonly property string _shellDir: Paths.installDir
-    readonly property string _configDir: Paths.configDir
-    readonly property string _luaPath:  _configDir + "/" + Brand.keybindFile
-    // Existing user-owned autostart copies may still source this old generated path.
+    readonly property string _luaPath:  Paths.configDir + "/" + Brand.keybindFile
+    // Autostart copies from older releases source this path; it gets a
+    // forwarder to the current file if it exists.
     readonly property string _legacyLuaPath: Paths.defaultConfigDir + "/" + Brand.dirName + "Keybinds.lua"
     readonly property string _jsonPath: Paths.userDataDir + "/keybinds.json"
 
-    // JSON is the editable source of truth; Hyprland consumes generated Lua.
-    // Parsing the small overriede JSON is cheaper and safer than editing Lua.
-
-    // ── Capture gate ──────────────────────────────────────────────────────────
-    // Set true by KeybindsPage while a combo is being recorded.
-    // In your state handler (ShellState / Popups), observe this and dispatch:
-    //   true  →  hyprctl dispatch submap, clean
-    //   false →  hyprctl dispatch submap, reset
-    property bool isCapturing: false
-
     // ── Defaults ──────────────────────────────────────────────────────────────
-    readonly property var _defaults: ({
+    // Keys are IPC targets (IpcManager), each called with `toggle`.
+    readonly property var defaults: ({
         "dashboard-home":     { mods: "SUPER",        key: "D",      label: "Dashboard: Home",      group: "Dashboard"      },
-        "dashboard-stats":    { mods: "CTRL + SHIFT",  key: "ESCAPE", label: "Dashboard: System",    group: "Dashboard"      },
+        "dashboard-stats":    { mods: "CTRL + SHIFT", key: "ESCAPE", label: "Dashboard: System",    group: "Dashboard"      },
         "dashboard-kanban":   { mods: "SUPER",        key: "Z",      label: "Dashboard: Tasks",     group: "Dashboard"      },
         "launcher":           { mods: "SUPER",        key: "Q",      label: "App Launcher",         group: "Popups"         },
         "dashboard-config":   { mods: "SUPER",        key: "C",      label: "Dashboard: Config",    group: "Dashboard"      },
-        "PowerMenu-toggle":   { mods: "SUPER",        key: "ESCAPE", label: "Power Menu",            group: "Popups"         },
+        "PowerMenu-toggle":   { mods: "SUPER",        key: "ESCAPE", label: "Power Menu",           group: "Popups"         },
         "notification-toggle":{ mods: "SUPER",        key: "N",      label: "Notifications",        group: "Popups"         },
         "wallpaper-toggle":   { mods: "SUPER",        key: "W",      label: "Wallpaper",            group: "Popups"         },
         "clipboard-toggle":   { mods: "SUPER",        key: "V",      label: "Clipboard",            group: "Popups"         },
-        "wifi-toggle":        { mods: "SUPER + ALT",   key: "W",      label: "Network: Wi-Fi",       group: "Network Tabs"   },
-        "bluetooth-toggle":   { mods: "SUPER + ALT",   key: "B",      label: "Network: Bluetooth",   group: "Network Tabs"   },
-        "vpn-toggle":         { mods: "SUPER + ALT",   key: "G",      label: "Network: VPN",         group: "Network Tabs"   },
-        "hotspot-toggle":     { mods: "SUPER + ALT",   key: "H",      label: "Network: Hotspot",     group: "Network Tabs"   },
+        "wifi-toggle":        { mods: "SUPER + ALT",  key: "W",      label: "Network: Wi-Fi",       group: "Network Tabs"   },
+        "bluetooth-toggle":   { mods: "SUPER + ALT",  key: "B",      label: "Network: Bluetooth",   group: "Network Tabs"   },
+        "vpn-toggle":         { mods: "SUPER + ALT",  key: "G",      label: "Network: VPN",         group: "Network Tabs"   },
+        "hotspot-toggle":     { mods: "SUPER + ALT",  key: "H",      label: "Network: Hotspot",     group: "Network Tabs"   },
         "audioOut-toggle":    { mods: "SUPER",        key: "A",      label: "Audio: Output",        group: "Audio Tabs"     },
-        "audioIn-toggle":     { mods: "SUPER + ALT",   key: "I",      label: "Audio: Input",         group: "Audio Tabs"     },
+        "audioIn-toggle":     { mods: "SUPER + ALT",  key: "I",      label: "Audio: Input",         group: "Audio Tabs"     },
         "audioMix-toggle":    { mods: "SUPER",        key: "M",      label: "Audio: Mixer",         group: "Audio Tabs"     },
         "focus-toggle":       { mods: "SUPER",        key: "B",      label: "Focus Mode",           group: "Quick Settings" },
         "lock-session":       { mods: "SUPER",        key: "X",      label: "Lock Screen",          group: "Quick Settings" },
@@ -70,70 +72,64 @@ QtObject {
         "screenrec-on":       { mods: "ALT",          key: "F9",     label: "Screen Record",        group: "Quick Settings" },
     })
 
+    // Emergency exit bound inside the capture submap; cannot be assigned.
+    readonly property var _reserved: ({ mods: "CTRL", key: "ESCAPE", label: "Emergency exit (reserved)" })
+
+    // action -> { mods, key, label, group }; mods/key normalized, key "" = unbound.
     property var keybinds: ({})
+    property bool loaded: false
 
-    // ── Hyprland binds cache ──────────────────────────────────────────────────
-    // Refreshed each time a BindRow enters capture mode.
-    property var _hyprBinds: []
+    // ── Capture gate ──────────────────────────────────────────────────────────
+    // Set by the keybind editor while a combo is being recorded: all normal
+    // binds are disabled through the capture submap.
+    property bool isCapturing: false
+    property bool _inCaptureSubmap: false
 
-    property var _hyprBindsProc: Process {
-        // Brand markers let the script skip the shell's own binds.
-        command: ["python3", Paths.installDir + "/src/scripts/hypr_binds.py",
-                  Brand.slug, Brand.dirName, Brand.displayName]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try   { root._hyprBinds = JSON.parse(text.trim()) }
-                catch (e) { root._hyprBinds = [] }
-            }
+    onIsCapturingChanged: {
+        root._inCaptureSubmap = false
+        HyprService.submap(root.isCapturing ? Brand.submapClean : "reset")
+        if (root.isCapturing) root.refreshHyprBinds()
+    }
+
+    property var _hyprConn: Connections {
+        target: HyprService
+        function onActiveSubmapChanged() {
+            if (!root.isCapturing) return
+            if (HyprService.activeSubmap === Brand.submapClean) root._inCaptureSubmap = true
+            else if (root._inCaptureSubmap) root.captureAborted()
         }
+        function onConfigReloaded() { root.refreshHyprBinds() }
     }
 
-    function loadHyprBinds() {
-        _hyprBindsProc.running = false
-        _hyprBindsProc.running = true
-    }
+    // ── Normalization ─────────────────────────────────────────────────────────
+    readonly property var _modBits:    ({ SUPER: 64, CTRL: 4, ALT: 8, SHIFT: 1 })
+    readonly property var _modOrder:   ["SUPER", "CTRL", "ALT", "SHIFT"]
+    readonly property var _modAliases: ({
+        SUPER: "SUPER", WIN: "SUPER", META: "SUPER", LOGO: "SUPER", MOD4: "SUPER",
+        CTRL: "CTRL", CONTROL: "CTRL", ALT: "ALT", MOD1: "ALT", SHIFT: "SHIFT"
+    })
 
-    // Converts "SUPER + SHIFT" → Hyprland modmask integer
-    function _modsToMask(modsStr) {
-        var mask = 0
-        var parts = modsStr.toUpperCase().split("+")
+    // "super+shift" -> "SUPER + SHIFT" (canonical order); null if invalid.
+    function normalizeMods(mods) {
+        if (typeof mods !== "string") return null
+        var seen = {}
+        var parts = mods.split("+")
         for (var i = 0; i < parts.length; i++) {
-            var p = parts[i].trim()
-            if      (p === "SUPER") mask |= 64
-            else if (p === "SHIFT") mask |= 1
-            else if (p === "CTRL")  mask |= 4
-            else if (p === "ALT")   mask |= 8
+            var p = parts[i].trim().toUpperCase()
+            if (p === "") continue
+            var m = root._modAliases[p]
+            if (!m) return null
+            seen[m] = true
         }
-        return mask
+        return root._modOrder.filter(function(m) { return seen[m] }).join(" + ")
     }
 
-    function _isModKey(key) {
-        if (!key) return false
-        var u = key.toUpperCase().trim()
-        return u === "SUPER_L" || u === "SUPER_R" ||
-               u === "ALT_L"   || u === "ALT_R"   ||
-               u === "CONTROL_L" || u === "CONTROL_R" ||
-               u === "SHIFT_L" || u === "SHIFT_R" ||
-               u === "SUPER"   || u === "ALT"     ||
-               u === "CTRL"    || u === "SHIFT"
-    }
-
-    function _modForModKey(key) {
-        if (!key) return ""
-        var u = key.toUpperCase().trim()
-        if (u === "SUPER_L" || u === "SUPER_R" || u === "SUPER") return "SUPER"
-        if (u === "ALT_L" || u === "ALT_R" || u === "ALT" || u === "ALTGR") return "ALT"
-        if (u === "CONTROL_L" || u === "CONTROL_R" || u === "CTRL_L" || u === "CTRL_R" || u === "CTRL") return "CTRL"
-        if (u === "SHIFT_L" || u === "SHIFT_R" || u === "SHIFT") return "SHIFT"
-        return ""
-    }
-
-    function _normalizeKey(key) {
-        if (!key) return ""
-        var s = key.trim()
-        var u = s.toUpperCase()
-        if (u === "UNKNOWN")                                      return ""
+    // Keysym name (upper-cased; modifier keys keep their xkb spelling) or
+    // code:<n>. "" means unbound, null means not a valid Hyprland key.
+    function normalizeKey(key) {
+        if (typeof key !== "string") return null
+        var u = key.trim().toUpperCase()
+        if (u === "" || u === "UNKNOWN")                          return ""
         if (u === "SUPER_L" || u === "SUPER")                     return "SUPER_L"
         if (u === "SUPER_R")                                      return "SUPER_R"
         if (u === "ALT_L" || u === "ALT")                         return "Alt_L"
@@ -142,175 +138,286 @@ QtObject {
         if (u === "CONTROL_R" || u === "CTRL_R")                  return "Control_R"
         if (u === "SHIFT_L" || u === "SHIFT")                     return "Shift_L"
         if (u === "SHIFT_R")                                      return "Shift_R"
+        if (/^CODE:[0-9]+$/.test(u))                              return "code:" + u.substring(5)
+        if (!/^[A-Z0-9_]+$/.test(u))                              return null
         return u
     }
 
+    function isModKey(key) { return root._modForModKey(key) !== "" }
+
+    function _modForModKey(key) {
+        var u = String(key || "").toUpperCase()
+        if (u === "SUPER_L" || u === "SUPER_R")       return "SUPER"
+        if (u === "ALT_L" || u === "ALT_R")           return "ALT"
+        if (u === "CONTROL_L" || u === "CONTROL_R")   return "CTRL"
+        if (u === "SHIFT_L" || u === "SHIFT_R")       return "SHIFT"
+        return ""
+    }
+
+    function _mask(mods) {
+        var n = root.normalizeMods(mods) || ""
+        var mask = 0
+        if (n !== "") n.split(" + ").forEach(function(m) { mask |= root._modBits[m] })
+        return mask
+    }
+
+    // A bare modifier key (e.g. SUPER_L) is bound as "SUPER + SUPER_L" on release.
     function _effectiveMods(mods, key) {
-        if ((!mods || mods === "") && root._isModKey(key)) {
-            return root._modForModKey(key)
-        }
-        return mods || ""
+        var m = root.normalizeMods(mods) || ""
+        return (m === "" && root.isModKey(key)) ? root._modForModKey(key) : m
     }
 
-    // Returns a short description of the conflicting Hyprland bind, or "".
-    // Own shell binds (arg contains "qs ipc") are filtered out.
-    function wouldConflictHypr(action, mods, key) {
-        var mask = _modsToMask(root._effectiveMods(mods, key))
-        var k    = root._normalizeKey(key).toLowerCase()
-        for (var i = 0; i < root._hyprBinds.length; i++) {
-            var b = root._hyprBinds[i]
-            if (b.submap !== "") continue  // ignore submaps
-            if (b.mouse)         continue  // ignore mouse binds
-            if (b.arg && (b.arg.indexOf("qs ipc") >= 0 || b.arg.indexOf("quickshell ipc") >= 0 || b.arg.indexOf(Brand.cliCommand + " ipc") >= 0)) continue // standard shell binds
-            if (b.description && b.description.toLowerCase().indexOf(Brand.displayName.toLowerCase()) >= 0) continue // modular lua binds
-            
-            if (b.modmask === mask && (b.key || "").toLowerCase() === k) {
-                if (b.description && b.description.trim() !== "") return b.description
-                if (b.dispatcher === "__lua") return "Lua Bind (No Description)"
-                var desc = b.dispatcher || ""
-                if (b.arg) desc += ": " + b.arg.substring(0, 36)
-                return desc || "Hyprland bind"
+    // Canonical identity of a combo: "<modmask>+<KEY>"; "" when unbound/invalid.
+    function comboKey(mods, key) {
+        var k = root.normalizeKey(key)
+        if (!k) return ""
+        return root._mask(root._effectiveMods(mods, k)) + "+" + k.toUpperCase()
+    }
+
+    // ── Conflicts ─────────────────────────────────────────────────────────────
+    // `state` is a keybinds-like map (see overlay()).
+    function conflictsIn(state, action, mods, key) {
+        var combo = root.comboKey(mods, key)
+        if (combo === "") return []
+        return Object.keys(state).filter(function(a) {
+            var b = state[a]
+            return a !== action && b && root.comboKey(b.mods, b.key) === combo
+        })
+    }
+
+    function conflictIn(state, action, mods, key) {
+        var list = root.conflictsIn(state, action, mods, key)
+        if (list.length === 0) return ""
+        var b = root.keybinds[list[0]]
+        return b ? b.label : list[0]
+    }
+
+    function reservedConflict(mods, key) {
+        var combo = root.comboKey(mods, key)
+        return combo !== "" && combo === root.comboKey(root._reserved.mods, root._reserved.key) ? root._reserved.label : ""
+    }
+
+    // Description of a non-shell Hyprland bind on the same combo, or "".
+    function hyprConflict(mods, key) {
+        var k = root.normalizeKey(key)
+        if (!k) return ""
+        var mask = root._mask(root._effectiveMods(mods, k))
+        var kl = k.toLowerCase()
+        for (var i = 0; i < root.hyprBinds.length; i++) {
+            var b = root.hyprBinds[i]
+            if (b.mouse || (b.submap && !b.submap_universal)) continue
+            if (b.modmask !== mask || String(b.key || "").toLowerCase() !== kl) continue
+            if (b.description) return b.description
+            if (b.dispatcher === "__lua") return "Lua bind (no description)"
+            var desc = b.dispatcher || ""
+            if (b.arg) desc += ": " + String(b.arg).substring(0, 36)
+            return desc || "Hyprland bind"
+        }
+        return ""
+    }
+
+    // keybinds with `changes` ({ action: { mods, key } }) applied; invalid
+    // changes are ignored.
+    function overlay(changes) {
+        var out = Object.assign({}, root.keybinds)
+        Object.keys(changes || {}).forEach(function(a) {
+            var cur = out[a]
+            if (!cur) return
+            var e = root._normalizeEntry(changes[a])
+            if (!e) return
+            out[a] = { mods: e.mods, key: e.key, label: cur.label, group: cur.group }
+        })
+        return out
+    }
+
+    function _normalizeEntry(e) {
+        if (!e || typeof e !== "object") return null
+        var k = root.normalizeKey(e.key)
+        var m = root.normalizeMods(e.mods === undefined ? "" : e.mods)
+        if (k === null || m === null) return null
+        return { mods: k === "" ? "" : m, key: k }
+    }
+
+    // ── Hyprland binds (read-only list and conflict source) ───────────────────
+    property var hyprBinds: []
+    property bool hyprBindsReady: false
+
+    function refreshHyprBinds() {
+        HyprService.queryBinds(function(list) {
+            root.hyprBinds = list.filter(function(b) { return !root._isOwnBind(b) })
+            root.hyprBindsReady = true
+        })
+    }
+
+    // Binds generated by this service (current and older releases).
+    function _isOwnBind(b) {
+        var desc = String(b.description || "")
+        if (desc.indexOf(Brand.bindDescPrefix) === 0) return true
+        if (desc.toLowerCase().indexOf(Brand.displayName.toLowerCase()) >= 0) return true
+        var arg = String(b.arg || "")
+        return arg.indexOf("qs ipc") >= 0 || arg.indexOf("quickshell ipc") >= 0
+            || arg.indexOf(Brand.cliCommand + " ipc") >= 0
+    }
+
+    // ── Editing ───────────────────────────────────────────────────────────────
+    // Applies staged changes ({ action: { mods, key } }, key "" unbinds) as
+    // one transaction, persists them and regenerates the Lua. Any other
+    // action left on a combo now taken by a changed action is unbound.
+    // Returns the actions unbound that way.
+    function applyChanges(changes) {
+        if (!root.loaded) return []
+        var next = root.overlay(changes)
+        var taken = {}
+        Object.keys(changes || {}).forEach(function(a) {
+            if (!next[a]) return
+            var c = root.comboKey(next[a].mods, next[a].key)
+            if (c !== "") taken[c] = a
+        })
+        var displaced = []
+        Object.keys(next).forEach(function(a) {
+            if (changes[a] !== undefined) return
+            var c = root.comboKey(next[a].mods, next[a].key)
+            if (c !== "" && taken[c] !== undefined) {
+                next[a] = { mods: "", key: "", label: next[a].label, group: next[a].group }
+                displaced.push(a)
             }
-        }
-        return ""
+        })
+        root.keybinds = next
+        root._persist()
+        root._writeLua()
+        return displaced
     }
 
-    readonly property var _comboMap: {
-        var m = {}
-        var ks = Object.keys(root.keybinds)
-        for (var i = 0; i < ks.length; i++) {
-            var b = root.keybinds[ks[i]]
-            if (!b || !b.key || b.key === "") continue
-            var combo = root._modsToMask(root._effectiveMods(b.mods, b.key)) + "+" + root._normalizeKey(b.key).toUpperCase()
-            if (!m[combo]) m[combo] = [ks[i]]
-            else           m[combo] = m[combo].concat([ks[i]])
-        }
-        return m
+    function resetBinding(action) {
+        var def = root.defaults[action]
+        if (!def) return []
+        var c = {}
+        c[action] = { mods: def.mods, key: def.key }
+        return root.applyChanges(c)
     }
 
-    function isDuplicate(action) {
-        var b = root.keybinds[action]
-        if (!b || !b.key || b.key === "") return false
-        var combo = root._modsToMask(root._effectiveMods(b.mods, b.key)) + "+" + root._normalizeKey(b.key).toUpperCase()
-        return !!(root._comboMap[combo] && root._comboMap[combo].length > 1)
+    function unbindBinding(action) {
+        var c = {}
+        c[action] = { mods: "", key: "" }
+        return root.applyChanges(c)
     }
 
-    function conflictsWith(action) {
-        var b = root.keybinds[action]
-        if (!b || !b.key || b.key === "") return ""
-        var combo = root._modsToMask(root._effectiveMods(b.mods, b.key)) + "+" + root._normalizeKey(b.key).toUpperCase()
-        var list = root._comboMap[combo]
-        if (!list || list.length < 2) return ""
-        for (var i = 0; i < list.length; i++) {
-            if (list[i] !== action) {
-                var o = root.keybinds[list[i]]
-                return o ? o.label : list[i]
-            }
-        }
-        return ""
-    }
-
-    function wouldConflict(action, mods, key) {
-        if (!key || key === "") return ""
-        var mask = root._modsToMask(root._effectiveMods(mods, key))
-        var k = root._normalizeKey(key).toUpperCase()
-        var ks = Object.keys(root.keybinds)
-        for (var i = 0; i < ks.length; i++) {
-            if (ks[i] === action) continue
-            var b = root.keybinds[ks[i]]
-            if (b && b.key && root._modsToMask(root._effectiveMods(b.mods, b.key)) === mask && root._normalizeKey(b.key).toUpperCase() === k)
-                return b.label || ks[i]
-        }
-        return ""
-    }
-
-    // ── Load ──────────────────────────────────────────────────────────────────
-    // keybinds.json (overrides only) and the generated Lua binds file, both
-    // written atomically.
-    property bool _bindsLoaded: false
-    property var _jsonStore: JsonStore {
+    // ── Persistence ───────────────────────────────────────────────────────────
+    property var _store: DataStore {
         path: root._jsonPath
-        onLoaded: root._applyLoaded(text())
-        onLoadFailed: function(error) { root._applyLoaded("{}") }
-        onErrorReported: function(operation, path, details) {
-            StoreErrorService.report(path, operation, details)
-        }
+        fallback: ({})
+        validate: function(d) { return d !== null && typeof d === "object" && !Array.isArray(d) }
+        onReady: function(data) { root._applyLoaded(data) }
     }
+
+    function _defaultEntry(action) {
+        return root._normalizeEntry(root.defaults[action])
+    }
+
+    function _applyLoaded(saved) {
+        var merged = {}
+        Object.keys(root.defaults).forEach(function(a) {
+            var d = root._defaultEntry(a)
+            merged[a] = { mods: d.mods, key: d.key, label: root.defaults[a].label, group: root.defaults[a].group }
+        })
+        // The launcher used to be the dashboard's Apps page.
+        if (saved["dashboard-launcher"] && !saved["launcher"]) saved["launcher"] = saved["dashboard-launcher"]
+        var invalid = []
+        Object.keys(saved).forEach(function(a) {
+            if (!merged[a]) return
+            var e = root._normalizeEntry(saved[a])
+            if (!e) { invalid.push(a); return }
+            merged[a].mods = e.mods
+            merged[a].key  = e.key
+        })
+        if (invalid.length > 0)
+            root._store.reportError("parse", "ignored invalid entries (defaults used): " + invalid.join(", "))
+        root.keybinds = merged
+        root.loaded = true
+        root._writeLua()
+    }
+
+    function _persist() {
+        var out = {}
+        Object.keys(root.defaults).forEach(function(a) {
+            var b = root.keybinds[a]
+            var d = root._defaultEntry(a)
+            if (b && (b.mods !== d.mods || b.key !== d.key)) out[a] = { mods: b.mods, key: b.key }
+        })
+        root._store.saveJson(out)
+    }
+
+    // ── Generated Lua ─────────────────────────────────────────────────────────
+    // The file on disk is read first so an unchanged configuration is never
+    // rewritten (and Hyprland never reloaded) on shell start.
+    property bool _luaRead: false
+    property string _luaOnDisk: ""
+
     property var _luaFile: FileView {
         path: root._luaPath
-        preload: false
         atomicWrites: true
         printErrors: false
+        onLoaded: root._luaReadDone(text())
+        onLoadFailed: function(error) { root._luaReadDone("") }
         onSaved: {
             console.info("[KeybindService] saved generated binds to " + root._luaPath)
-            root.hyprlandReloadRequested()
+            HyprService.reloadConfig()
         }
         onSaveFailed: function(error) {
+            root._luaOnDisk = ""      // unknown now: write again next time
             root._reportLuaSaveFailure(root._luaPath, error)
         }
     }
-    property var _compatLuaFile: FileView {
-        path: root._legacyLuaPath
-        preload: false
+
+    function _luaReadDone(text) {
+        if (root._luaRead) return
+        root._luaRead = true
+        root._luaOnDisk = text
+        root._writeLua()
+    }
+
+    function _writeLua() {
+        // An unreadable keybinds.json must not turn the user's binds into defaults.
+        if (!root.loaded || !root._luaRead || root._store.loadStatus === "failed") return
+        var text = root._genLua()
+        if (text === root._luaOnDisk) return
+        root._luaOnDisk = text
+        console.info("[KeybindService] writing generated binds to " + root._luaPath)
+        root._luaFile.setText(text)
+    }
+
+    // Constant content, so written at most once (when an old file exists).
+    property bool _legacyChecked: false
+    property var _legacyFile: FileView {
+        path: root._legacyLuaPath !== root._luaPath ? root._legacyLuaPath : ""
         atomicWrites: true
         printErrors: false
-        onSaved: root.reload()
-        onSaveFailed: function(error) {
-            root._reportLuaSaveFailure(root._legacyLuaPath, error)
-            root.hyprlandReloadRequested()
-         }
-    }
-
-    function _applyLoaded(raw) {
-        if (root._bindsLoaded) return
-        root._bindsLoaded = true
-        var merged = {}
-        var defs   = root._defaults
-        var dkeys  = Object.keys(defs)
-        for (var i = 0; i < dkeys.length; i++) {
-            var dk = dkeys[i]
-            merged[dk] = { mods: defs[dk].mods, key: defs[dk].key,
-                           label: defs[dk].label, group: defs[dk].group }
-                }
-                try {
-                    var saved = JSON.parse(raw.trim() || "{}")
-                    // The launcher used to be the dashboard's Apps page.
-                    if (saved["dashboard-launcher"] && !saved["launcher"]) saved["launcher"] = saved["dashboard-launcher"]
-                    var sk = Object.keys(saved)
-                    for (var j = 0; j < sk.length; j++) {
-                        var s = sk[j]
-                        if (!merged[s]) continue
-                        if (saved[s].mods !== undefined) merged[s].mods = saved[s].mods
-                        if (saved[s].key  !== undefined) merged[s].key  = root._normalizeKey(saved[s].key)
-                    }
-                } catch(e) {
-                    root._jsonStore.reportError("parse", e)
-                }
-                root.keybinds = merged
-                root._writeFiles()
-    }
-
-    // ── Save / Reload ─────────────────────────────────────────────────────────
-    function save() {
-        var out  = {}
-        var defs = root._defaults
-        var ks   = Object.keys(root.keybinds)
-        for (var i = 0; i < ks.length; i++) {
-            var k = ks[i]
-            if (!defs[k]) continue
-            var b = root.keybinds[k]
-            if (!b || !b.key || b.key === "" || b.key.toUpperCase() === "UNKNOWN") continue
-            if (b.mods !== defs[k].mods || b.key !== defs[k].key)
-                out[k] = { mods: b.mods, key: b.key }
+        onLoaded: {
+            if (root._legacyChecked) return
+            root._legacyChecked = true
+            var want = root._legacyLuaLoader()
+            if (text() !== want) setText(want)
         }
-        root._jsonStore.save(JSON.stringify(out, null, 2))
-        root._writeFiles()
+        onSaved: {
+            console.info("[KeybindService] saved legacy keybind forwarder to " + root._legacyLuaPath)
+            HyprService.reloadConfig()
+        }
+        onSaveFailed: function(error) { root._reportLuaSaveFailure(root._legacyLuaPath, error) }
     }
 
-    // Persist to disk and reload Hyprland in one call
-    function saveAndReload() {
-        // The write path emits a request; HyprService performs reload.
-        save()
+    function _legacyLuaLoader() {
+        function L(v) { return HyprService.luaStr(v) }
+        return [
+            "-- Compatibility forwarder for autostart files from older releases.",
+            "local path = " + L(root._luaPath),
+            "local f = io.open(path, \"r\")",
+            "if f then",
+            "    f:close()",
+            "    local ok, err = pcall(dofile, path)",
+            "    if not ok then print(" + L(Brand.displayName + ": failed to load ") + " .. path .. \": \" .. tostring(err)) end",
+            "end",
+            ""
+        ].join("\n")
     }
 
     function _reportLuaSaveFailure(path, error) {
@@ -319,131 +426,61 @@ QtObject {
         StoreErrorService.report(path, "save", detail)
     }
 
-    // Updates in-memory only — does NOT persist.
-    // Callers responsible for invoking saveAndReload() when ready.
-    function updateBinding(action, newMods, newKey) {
-        var old = root.keybinds[action]
-        if (!old) return
-        var m = newMods.toUpperCase().trim()
-        var k = root._normalizeKey(newKey)
-        if (k === "") return
-        if (root.wouldConflict(action, m, k) !== "") return
-        var copy     = Object.assign({}, root.keybinds)
-        copy[action] = { mods: m, key: k, label: old.label, group: old.group }
-        root.keybinds = copy
-    }
+    // POSIX single-quoted shell word (exec_cmd runs through a shell).
+    function _shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
 
-    // Reset is always immediate — reverts to default and reloads right away
-    function resetBinding(action) {
-        var def = root._defaults[action]
-        if (!def) return
-        updateBinding(action, def.mods, def.key)
-        saveAndReload()
-    }
-
-	// Allows the UI to explicitly unbind an action (or preserve installer unbinds)
-    function unbindBinding(action) {
-        var old = root.keybinds[action]
-        if (!old) return
-        
-        var copy = Object.assign({}, root.keybinds)
-        copy[action] = { mods: "", key: "", label: old.label, group: old.group }
-        root.keybinds = copy
-        
-        saveAndReload()
-    }
-
-    // ── File generation ───────────────────────────────────────────────────────
-
-    // Write the generated Lua atomically and schedule a fallback reload. The
-    // saved callbacks restart the timer once both files have reached disk.
-    function _writeFiles() {
-        console.info("[KeybindService] writing generated binds to " + root._luaPath)
-        root._luaFile.setText(_genLua())
-        root._compatLuaFile.setText(_legacyLuaLoader())
-        root.hyprlandReloadRequested()
-    }
-
-    function _legacyLuaLoader() {
-        var luaPath = root._luaPath.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")
-        return [
-            "-- Compatibility forwarder for older installed autostart files.",
-            "local keybind_path = \"" + luaPath + "\"",
-            "local file = io.open(keybind_path, \"r\")",
-            "if file then file:close(); dofile(keybind_path) end"
-        ].join("\n")
-    }
-
-    function _grouped() {
-        var groups = {}; var order = []
-        var ks = Object.keys(root.keybinds)
-        for (var i = 0; i < ks.length; i++) {
-            var k = ks[i]; var b = root.keybinds[k]
-            if (!b || b.mods === undefined || !b.key || b.key === "" || b.key.toUpperCase() === "UNKNOWN") continue
-            var g = b.group || "Other"
-            if (!groups[g]) { groups[g] = []; order.push(g) }
-            var entry = { k: k, mods: b.mods, key: b.key, label: b.label }
-            groups[g].push(entry)
-        }
-        return { groups: groups, order: order }
-    }
+    readonly property string _ipcPrefix: Paths.isNix
+        ? Brand.cliCommand + " ipc call"
+        : "qs ipc -p " + root._shq(Paths.installDir) + " call"
 
     function _genLua() {
-        var sd   = root._shellDir.replace(/"/g, "\\\"")
-        var data = _grouped()
-        
+        function L(v) { return HyprService.luaStr(v) }
         var lines = [
             "-- ==============================================================================",
             "-- " + Brand.displayName + " Keybinds",
-            "-- Auto-generated by Quickshell. Do not edit manually.",
+            "-- Auto-generated by " + Brand.displayName + ". Do not edit; use the keybind editor.",
             "-- ==============================================================================",
+            "",
+            "-- Capture submap: disables all normal binds while the editor records a combo.",
+            "hl.define_submap(" + L(Brand.submapClean) + ", function()",
+            "    -- Emergency exit in case the shell crashes during capture",
+            "    hl.bind(" + L(root._reserved.mods + " + " + root._reserved.key) + ", function()",
+            "        hl.dispatch(hl.dsp.exec_cmd(" + L("notify-send " + root._shq(Brand.displayName) + " "
+                                                      + root._shq("Emergency exit: keybinds re-enabled.")) + "))",
+            "        hl.dispatch(hl.dsp.submap(\"reset\"))",
+            "    end, { description = " + L(Brand.bindDescPrefix + "Emergency return to global submap") + " })",
+            "end)",
             ""
         ]
 
-        if (!Paths.isNix) {
-            lines.push("local shell = \"" + sd + "\"")
-            lines.push("")
-        }
+        var groups = {}, order = []
+        Object.keys(root.defaults).forEach(function(a) {
+            var b = root.keybinds[a]
+            if (!b || b.key === "") return
+            var g = b.group || "Other"
+            if (!groups[g]) { groups[g] = []; order.push(g) }
+            groups[g].push(a)
+        })
 
-        lines.push("-- ==============================================================================")
-        lines.push("-- Capture Submap (Disables all normal binds during recording)")
-        lines.push("-- ==============================================================================")
-        lines.push("hl.define_submap(\"" + Brand.submapClean + "\", function()")
-        lines.push("    -- Emergency exit in case the shell crashes during capture")
-        lines.push("    hl.bind(\"CTRL + ESCAPE\", function()")
-        lines.push("        hl.dispatch(hl.dsp.exec_cmd(\"notify-send '" + Brand.displayName + "' 'Emergency Exit: Keybinds re-enabled.'\"))")
-        lines.push("        hl.dispatch(hl.dsp.submap(\"reset\"))")
-        lines.push("    end, { description = \"Emergency return to global submap\" })")
-        lines.push("end)")
-        lines.push("")
-        lines.push("-- ==============================================================================")
-        lines.push("-- User Defined Bindings")
-        lines.push("-- ==============================================================================")
-        lines.push("")
-        
-        for (var gi = 0; gi < data.order.length; gi++) {
-            var g = data.order[gi]
+        order.forEach(function(g) {
             lines.push("-- " + g)
-            var entries = data.groups[g]
-            for (var ei = 0; ei < entries.length; ei++) {
-                var e = entries[ei]
-                var isModOnly = (e.mods === "" && root._isModKey(e.key))
-                var luaBindStr = isModOnly
-                    ? (root._modForModKey(e.key) + " + " + e.key)
-                    : ((e.mods !== "") ? (e.mods + " + " + e.key) : e.key)
-                var descLabel = (e.label || e.k).replace(/"/g, "\\\"")
-                var opts = isModOnly
-                    ? "{ description = \"" + Brand.bindDescPrefix + descLabel + "\", release = true }"
-                    : "{ description = \"" + Brand.bindDescPrefix + descLabel + "\" }"
-                var execCmd = Paths.isNix
-                    ? ("hl.dsp.exec_cmd(\"" + Brand.cliCommand + " ipc call " + e.k + " toggle\")")
-                    : ("hl.dsp.exec_cmd(\"qs ipc -p \" .. shell .. \" call " + e.k + " toggle\")")
-                lines.push("hl.bind(\"" + luaBindStr + "\", " + execCmd + ", " + opts + ")")
-            }
+            groups[g].forEach(function(a) {
+                var b = root.keybinds[a]
+                var modOnly = b.mods === "" && root.isModKey(b.key)
+                var mods = modOnly ? root._modForModKey(b.key) : b.mods
+                var combo = mods !== "" ? mods + " + " + b.key : b.key
+                var opts = "{ description = " + L(Brand.bindDescPrefix + (b.label || a))
+                         + (modOnly ? ", release = true" : "") + " }"
+                lines.push("hl.bind(" + L(combo) + ", hl.dsp.exec_cmd("
+                           + L(root._ipcPrefix + " " + a + " toggle") + "), " + opts + ")")
+            })
             lines.push("")
-        }
+        })
         return lines.join("\n")
     }
 
-
+    Component.onCompleted: {
+        HyprService.leaveSubmapIfActive(Brand.submapClean)
+        root.refreshHyprBinds()
+    }
 }

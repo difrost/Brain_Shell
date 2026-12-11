@@ -1,6 +1,7 @@
 /*
  * Brain Shell
  * Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+ * Copyright (C) 2026 Jacek Luczak
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -28,6 +29,7 @@ Item {
     property real localScale: 1.0
     property string conflictLabel: ""
     property bool active: false
+    property bool canOverride: true    // false for reserved combos
 
     signal dismissed()
     signal overrideAccepted()
@@ -65,7 +67,7 @@ Item {
 
         Rectangle {
             id: overrideBtn
-            visible: root.active && root.conflictLabel !== ""
+            visible: root.active && root.conflictLabel !== "" && root.canOverride
             anchors.verticalCenter: parent.verticalCenter
             width: Math.round(52 * root.localScale)
             height: Math.round(18 * root.localScale)
