@@ -46,7 +46,7 @@ QtObject {
 
     readonly property string mixerSink:         root.idPrefix + "Mixer"     // screen-recording null sink
     readonly property string hotspotConnection: root.idPrefix + "Hotspot"   // NetworkManager profile
-    readonly property string keybindFile:       root.dirName + "Keybinds"   // + ".lua"
+    readonly property string keybindFile:       "ShellKeybindings.lua"
     readonly property string bindDescPrefix:    root.displayName + ": "     // marks our own Hyprland binds
     readonly property string cliCommand:        root.slug                   // Nix wrapper binary
     readonly property string defaultWallpaperPrefix: root.slug + "-default-"

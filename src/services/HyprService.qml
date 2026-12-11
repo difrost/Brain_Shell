@@ -27,6 +27,7 @@ import "../"
 //
 // - dispatch(expr): Lua dispatcher expression, e.g. hl.dsp.focus({...})
 // - evalLua(expr):  runtime config change via `hyprctl eval` (argv, no shell)
+// - reloadConfig(): debounced config reload requested by generated Lua writers
 // - luaStr(v):      quote a value as a Lua string literal
 //
 // Settings applied with `hyprctl eval` are lost on every config reload, so
@@ -60,6 +61,45 @@ QtObject {
         if (!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) return
         root._queue.push(expr)
         root._next()
+    }
+
+    // Config reload requests are debounced and serialized with each other.
+    property bool _configReloadPending: false
+    property var _configReloadProc: Process {
+        command: ["hyprctl", "reload"]
+        running: false
+        stderr: StdioCollector { id: configReloadStderr }
+        onExited: function(exitCode, exitStatus) {
+            var detail = configReloadStderr.text.trim()
+            if (exitCode !== 0 || detail !== "") {
+                console.warn("[HyprService] hyprctl reload exited " + exitCode + ": " + detail)
+            } else {
+                console.info("[HyprService] Hyprland config reload completed")
+            }
+            if (root._configReloadPending) {
+                root._configReloadPending = false
+                root._configReloadTimer.restart()
+            }
+        }
+    }
+    property var _configReloadTimer: Timer {
+        interval: 300
+        repeat: false
+        onTriggered: {
+            if (root._configReloadProc.running) {
+                root._configReloadPending = true
+                return
+            }
+            root._configReloadProc.running = true
+        }
+    }
+    function reloadConfig() {
+        console.info("[HyprService] config reload requested")
+        if (root._configReloadProc.running) {
+            root._configReloadPending = true
+            return
+        }
+        root._configReloadTimer.restart()
     }
 
     // ── Typed helpers ─────────────────────────────────────────────────────────
@@ -176,6 +216,7 @@ QtObject {
         function onIsCapturingChanged() {
             root.submap(KeybindService.isCapturing ? Brand.submapClean : "reset")
         }
+        function onHyprlandReloadRequested() { root.reloadConfig() }
     }
 
     Component.onCompleted: applyAll()

@@ -29,7 +29,7 @@ BRAND_ENV_PREFIX="BRAIN_SHELL_"
 BRAND_REPO_URL="https://github.com/difrost/Brain_Shell"
 
 # Derived identifiers (keep in sync with Brand.qml)
-BRAND_KEYBIND_FILE="${BRAND_DIR_NAME}Keybinds.lua"
+BRAND_KEYBIND_FILE="ShellKeybindings.lua"
 BRAND_AUTOSTART_FILE="${BRAND_ID_PREFIX}-hyprland.lua"
 BRAND_COLORS_EXAMPLE="${BRAND_SLUG}-colors.json.example"
 

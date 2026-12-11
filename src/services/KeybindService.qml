@@ -27,9 +27,13 @@ import "../components"
 QtObject {
     id: root
 
+    signal hyprlandReloadRequested()
+
     readonly property string _shellDir: Paths.installDir
     readonly property string _configDir: Paths.configDir
-    readonly property string _luaPath:  _configDir + "/" + Brand.keybindFile + ".lua"
+    readonly property string _luaPath:  _configDir + "/" + Brand.keybindFile
+    // Existing user-owned autostart copies may still source this old generated path.
+    readonly property string _legacyLuaPath: Paths.defaultConfigDir + "/" + Brand.dirName + "Keybinds.lua"
     readonly property string _jsonPath: Paths.userDataDir + "/keybinds.json"
 
     // JSON is the editable source of truth; Hyprland consumes generated Lua.
@@ -237,12 +241,25 @@ QtObject {
         preload: false
         atomicWrites: true
         printErrors: false
-        onSaveFailed: function(error) {
-            var detail = FileViewError.toString(error)
-            console.warn("[KeybindService] failed to save generated Lua bindings " + root._luaPath + ": " + detail)
-            StoreErrorService.report(path, operation, detail)
+        onSaved: {
+            console.info("[KeybindService] saved generated binds to " + root._luaPath)
+            root.hyprlandReloadRequested()
         }
-     }
+        onSaveFailed: function(error) {
+            root._reportLuaSaveFailure(root._luaPath, error)
+        }
+    }
+    property var _compatLuaFile: FileView {
+        path: root._legacyLuaPath
+        preload: false
+        atomicWrites: true
+        printErrors: false
+        onSaved: root.reload()
+        onSaveFailed: function(error) {
+            root._reportLuaSaveFailure(root._legacyLuaPath, error)
+            root.hyprlandReloadRequested()
+         }
+    }
 
     function _applyLoaded(raw) {
         if (root._bindsLoaded) return
@@ -290,30 +307,16 @@ QtObject {
         root._writeFiles()
     }
 
-
-    property var _reloadProc: Process {
-        command: ["hyprctl", "reload"]
-        running: false
-    }
-
-    // Brief delay lets the file writes flush before hyprctl re-reads them
-    property var _reloadTimer: Timer {
-        interval: 300
-        repeat:   false
-        onTriggered: {
-            root._reloadProc.running = false
-            root._reloadProc.running = true
-        }
-    }
-
-    function reload() {
-        _reloadTimer.restart()
-    }
-
     // Persist to disk and reload Hyprland in one call
     function saveAndReload() {
+        // The write path emits a request; HyprService performs reload.
         save()
-        reload()
+    }
+
+    function _reportLuaSaveFailure(path, error) {
+        var detail = FileViewError.toString(error)
+        console.warn("[KeybindService] failed to save Lua keybind file " + path + ": " + detail)
+        StoreErrorService.report(path, "save", detail)
     }
 
     // Updates in-memory only — does NOT persist.
@@ -352,11 +355,23 @@ QtObject {
 
     // ── File generation ───────────────────────────────────────────────────────
 
-    // Writes the generated Lua binds (Lua configs only). The content is
-    // passed as $2 and written verbatim, so backslashes and quotes in labels
-    // survive unchanged.
+    // Write the generated Lua atomically and schedule a fallback reload. The
+    // saved callbacks restart the timer once both files have reached disk.
     function _writeFiles() {
+        console.info("[KeybindService] writing generated binds to " + root._luaPath)
         root._luaFile.setText(_genLua())
+        root._compatLuaFile.setText(_legacyLuaLoader())
+        root.hyprlandReloadRequested()
+    }
+
+    function _legacyLuaLoader() {
+        var luaPath = root._luaPath.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")
+        return [
+            "-- Compatibility forwarder for older installed autostart files.",
+            "local keybind_path = \"" + luaPath + "\"",
+            "local file = io.open(keybind_path, \"r\")",
+            "if file then file:close(); dofile(keybind_path) end"
+        ].join("\n")
     }
 
     function _grouped() {

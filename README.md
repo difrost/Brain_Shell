@@ -414,7 +414,11 @@ hl.layer_rule({ match = { namespace = "^brain-shell.*" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "selection" }, no_anim = true, ignore_alpha = 1 })
 
 -- Dynamic keybinds managed by Brain Shell's visual editor
-local kb_path = os.getenv("HOME") .. "/.config/Brain_Shell/Brain_ShellKeybinds.lua"
+local config_dir = os.getenv("BRAIN_SHELL_CONFIG_DIR")
+if not config_dir or config_dir == "" then
+    config_dir = os.getenv("HOME") .. "/.config/Brain_Shell"
+end
+local kb_path = config_dir .. "/ShellKeybindings.lua"
 local f = io.open(kb_path, "r")
 if f then f:close(); dofile(kb_path) end
 ```

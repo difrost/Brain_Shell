@@ -2,6 +2,7 @@
 #
 # Brain Shell
 # Copyright (C) 2026 Venkat Saahit Kamu (Brainitech)
+# Copyright (C) 2026 Jacek Luczak
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published
@@ -104,7 +105,11 @@ lua_integration_block() {
     cat <<EOF
 
 -- >>> $BRAND_DISPLAY_NAME Autostart & Integration >>>
-local bs_autostart = os.getenv("HOME") .. "/.config/$BRAND_DIR_NAME/$BRAND_AUTOSTART_FILE"
+local bs_config_dir = os.getenv("${BRAND_ENV_PREFIX}CONFIG_DIR")
+if not bs_config_dir or bs_config_dir == "" then
+    bs_config_dir = os.getenv("HOME") .. "/.config/$BRAND_DIR_NAME"
+end
+local bs_autostart = bs_config_dir .. "/$BRAND_AUTOSTART_FILE"
 local f = io.open(bs_autostart, "r")
 if f then f:close(); dofile(bs_autostart) end
 -- <<< $BRAND_DISPLAY_NAME Autostart & Integration <<<

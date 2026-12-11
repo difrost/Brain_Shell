@@ -15,7 +15,8 @@ REPO_DIR="${3:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 # shellcheck source=../src/scripts/brand.sh
 . "$REPO_DIR/src/scripts/brand.sh"
-CFG_DIR="$HOME/.config/$BRAND_DIR_NAME"
+CFG_DIR="$(brand_env CONFIG_DIR)"
+CFG_DIR="${CFG_DIR:-$HOME/.config/$BRAND_DIR_NAME}"
 KB_LUA="$CFG_DIR/$BRAND_KEYBIND_FILE"
 SUBMAP_CLEAN="${BRAND_ID_PREFIX}_clean"
 AUTOSTART_BASE="${BRAND_AUTOSTART_FILE%.lua}"
@@ -454,12 +455,14 @@ import sys, re
 with open(sys.argv[1], "r") as f: content = f.read()
 name = re.escape(sys.argv[2])  # display name
 kb = re.escape(sys.argv[3])    # keybind file base name
+legacy_kb = re.escape(sys.argv[4])
 # Scrub legacy inline autostarts (lua)
 content = re.sub(r"\n*-- " + name + r" Autostarts\nhl\.on\(\"hyprland\.start\", function\(\)\n(    hl\.exec_cmd\(.*\)\n){1,8}end\)\n*", "\n", content)
 # Scrub legacy keybind injections (lua)
-content = re.sub(r"\n*-- " + kb + r"\ndofile\(.*" + kb + r"\.lua\"\)\n*", "\n", content)
+for keybind in (kb, legacy_kb):
+    content = re.sub(r"\n*-- " + keybind + r"\ndofile\(.*" + keybind + r"\.lua\"\)\n*", "\n", content)
 with open(sys.argv[1], "w") as f: f.write(content.strip() + "\n")
-' "$HYPRLAND_CONF" "$BRAND_DISPLAY_NAME" "${BRAND_KEYBIND_FILE%.lua}"
+' "$HYPRLAND_CONF" "$BRAND_DISPLAY_NAME" "${BRAND_KEYBIND_FILE%.lua}" "${BRAND_DIR_NAME}Keybinds"
 
 if grep -qE "$AUTOSTART_BASE|$BRAND_SLUG" "$HYPRLAND_CONF"; then
     log_ok "${BRAND_DISPLAY_NAME} startup already sourced in $HYPRLAND_CONF"
@@ -469,7 +472,13 @@ else
             {
                 echo ""
                 echo "$_BEGIN_MARK_LUA"
-                echo "dofile(os.getenv(\"HOME\") .. \"/.config/$BRAND_DIR_NAME/$BRAND_AUTOSTART_FILE\")"
+                cat <<EOF
+local config_dir = os.getenv("${BRAND_ENV_PREFIX}CONFIG_DIR")
+if not config_dir or config_dir == "" then
+    config_dir = os.getenv("HOME") .. "/.config/$BRAND_DIR_NAME"
+end
+dofile(config_dir .. "/$BRAND_AUTOSTART_FILE")
+EOF
                 echo "$_END_MARK_LUA"
             } >> "$HYPRLAND_CONF"
             log_ok "${BRAND_DISPLAY_NAME} startup loaded from hyprland.lua (1 line)"

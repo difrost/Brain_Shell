@@ -19,7 +19,11 @@ let
     hl.layer_rule({ match = { namespace = "^${brand.slug}.*" }, no_anim = true })
     hl.layer_rule({ match = { namespace = "selection" }, no_anim = true, ignore_alpha = 1 })
 
-    local kb_path = "${home}/.config/${brand.dirName}/${brand.keybindFile}"
+    local config_dir = os.getenv("${brand.envPrefix}CONFIG_DIR")
+    if not config_dir or config_dir == "" then
+        config_dir = "${home}/.config/${brand.dirName}"
+    end
+    local kb_path = config_dir .. "/${brand.keybindFile}"
     local f = io.open(kb_path, "r")
     if f then
         f:close()

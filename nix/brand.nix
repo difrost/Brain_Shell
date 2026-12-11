@@ -11,5 +11,5 @@ in
   idPrefix = "BrainShell";
   envPrefix = "BRAIN_SHELL_";
   repoUrl = "https://github.com/difrost/Brain_Shell";
-  keybindFile = dirName + "Keybinds.lua";
+  keybindFile = "ShellKeybindings.lua";
 }
