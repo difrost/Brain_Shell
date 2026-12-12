@@ -194,20 +194,30 @@ Item {
                             readonly property string rawUrl:   modelData.indexOf("://") !== -1 ? modelData : ("file://" + modelData)
                             readonly property string thumbUrl: "file://" + WallpaperService.getThumbnail(modelData)
 
-                            source: thumbUrl
+                            // True once this file's thumbnail failed to load.
+                            // Kept inside the binding (instead of overwriting
+                            // source) so a recycled delegate re-evaluates for
+                            // its new modelData instead of showing the stale
+                            // previous wallpaper.
+                            property bool useRaw: false
+
+                            source: useRaw ? rawUrl : thumbUrl
 
                             onStatusChanged: {
-                                if (status === Image.Error && source === thumbUrl) {
-                                    source = rawUrl
-                                }
+                                if (status === Image.Error && !useRaw)
+                                    useRaw = true
                             }
 
+                            // New modelData → retry its thumbnail.
+                            onThumbUrlChanged: useRaw = false
+
+                            // Thumbnails are generated after the listing
+                            // finishes; when they land, retry them for
+                            // delegates that fell back to the raw image.
                             Connections {
                                 target: WallpaperService
                                 function onThumbnailsUpdated() {
-                                    if (cardImg.source !== cardImg.thumbUrl) {
-                                        cardImg.source = cardImg.thumbUrl
-                                    }
+                                    cardImg.useRaw = false
                                 }
                             }
                         }

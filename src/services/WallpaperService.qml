@@ -92,11 +92,14 @@ QtObject {
     }
 
     property var listProc: Process {
+        // Static script; the directory arrives via argv ("_" placeholder),
+        // never interpolated into the bash -c string.
         command: [
             "bash", "-c",
-            "find '" + root.wallpaperDir.replace(/^~/, Quickshell.env("HOME")).replace(/'/g, "'\\''") + "' -maxdepth 1 -type f " +
+            "find \"$1\" -maxdepth 1 -type f " +
             "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' " +
-            "-o -iname '*.gif' -o -iname '*.webp' \\) | sort"
+            "-o -iname '*.gif' -o -iname '*.webp' \\) | sort",
+            "_", root.wallpaperDir.replace(/^~/, Quickshell.env("HOME"))
         ]
         stdout: SplitParser {
             onRead: function(line) {
