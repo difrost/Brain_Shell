@@ -32,20 +32,20 @@ NotificationServer {
     bodySupported:         true
     actionsSupported:      true
     keepOnReload:          true
-    
+
     signal notificationAdded(var notification)
-    
+
     property var list: []
     readonly property int count: list.length
 
     property bool _ready: false
-    
+
     property Timer _startupTimer: Timer {
-        interval: 500 
+        interval: 500
         running: true
         onTriggered: root._ready = true
     }
-    
+
     // Expiry timer template (compiled once instead of per notification).
     property Component _expireTimer: Component {
         Timer { running: true; repeat: false }
@@ -73,14 +73,19 @@ NotificationServer {
         }
         root.list = next
 
-        if (ShellState.dnd) return
-
-        if (root._ready) {
+        // DND suppresses toasts, not expiry: a notification that arrives
+        // while DND is on must still get its expire timer so it leaves the
+        // history when the timeout elapses.
+        if (root._ready && !ShellState.dnd) {
             root.notificationAdded(n)
         }
 
-        if (n.expireTimeout > 0) {
-            var ms = Math.round(n.expireTimeout < 1000 ? n.expireTimeout * 1000 : n.expireTimeout)
+        // Freedesktop expireTimeout semantics (milliseconds):
+        //   0  = the notification never expires (persistent until dismissed)
+        //   -1 = server default; 10 s is the conventional server timeout
+        //   >0 = milliseconds, used as given
+        if (n.expireTimeout !== 0) {
+            var ms = n.expireTimeout < 0 ? 10000 : n.expireTimeout
             var timer = root._expireTimer.createObject(root, { interval: ms })
             var done = false
             var cleanup = function() {
@@ -98,7 +103,6 @@ NotificationServer {
     }
 
     function dismissAll() {
-        if (!root.list) return
         const list = [...root.list]
         for (const n of list) n.dismiss()
     }
