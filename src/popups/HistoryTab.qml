@@ -136,6 +136,94 @@ Item {
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
+                    text: "Max"
+                    color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.55)
+                    font.pixelSize: Math.round(10 * localScale)
+                }
+
+                SpinBox {
+                    id: maxItemsSpin
+                    from: ClipboardService.minMaxItems
+                    to: ClipboardService.maxMaxItems
+                    value: ClipboardService.maxItems
+                    editable: true
+                    stepSize: 1
+                    enabled: ClipboardService.retentionReady
+                    width: Math.round(76 * localScale)
+                    height: Math.round(26 * localScale)
+                    onValueModified: ClipboardService.setMaxItems(value)
+
+                    background: Rectangle {
+                        radius: Math.round(6 * localScale)
+                        color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06)
+                        border.width: 1
+                        border.color: maxItemsSpin.activeFocus
+                            ? Qt.rgba(Theme.active.r, Theme.active.g, Theme.active.b, 0.55)
+                            : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.12)
+                    }
+
+                    contentItem: TextInput {
+                        text: maxItemsSpin.displayText
+                        color: maxItemsSpin.enabled ? Theme.text : Theme.subtext
+                        font.pixelSize: Math.round(10 * localScale)
+                        horizontalAlignment: TextInput.AlignHCenter
+                        verticalAlignment: TextInput.AlignVCenter
+                        readOnly: !maxItemsSpin.editable || !maxItemsSpin.enabled
+                        validator: maxItemsSpin.validator
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        selectByMouse: true
+                        onAccepted: {
+                            var n = Number(text)
+                            if (isFinite(n) && n >= ClipboardService.minMaxItems
+                                    && n <= ClipboardService.maxMaxItems) {
+                                maxItemsSpin.value = Math.round(n)
+                                ClipboardService.setMaxItems(Math.round(n))
+                            } else {
+                                text = maxItemsSpin.displayText
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "items"
+                    color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.55)
+                    font.pixelSize: Math.round(10 * localScale)
+                }
+
+                Rectangle {
+                    id: untilClearButton
+                    property bool selected: ClipboardService.retentionDays === 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.round(82 * localScale)
+                    height: Math.round(26 * localScale)
+                    radius: Math.round(6 * localScale)
+                    color: selected
+                        ? Qt.rgba(Theme.active.r, Theme.active.g, Theme.active.b, 0.14)
+                        : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06)
+                    border.width: 1
+                    border.color: selected
+                        ? Qt.rgba(Theme.active.r, Theme.active.g, Theme.active.b, 0.45)
+                        : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.12)
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Until Clear"
+                        color: untilClearButton.selected ? Theme.active : Theme.subtext
+                        font.pixelSize: Math.round(9 * localScale)
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: ClipboardService.retentionReady
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ClipboardService.toggleRetentionUntilClear()
+                    }
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: "Retain"
                     color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.55)
                     font.pixelSize: Math.round(10 * localScale)
@@ -190,36 +278,6 @@ Item {
                     text: "days"
                     color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.55)
                     font.pixelSize: Math.round(10 * localScale)
-                }
-
-                Rectangle {
-                    id: untilClearButton
-                    property bool selected: ClipboardService.retentionDays === 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.round(82 * localScale)
-                    height: Math.round(26 * localScale)
-                    radius: Math.round(6 * localScale)
-                    color: selected
-                        ? Qt.rgba(Theme.active.r, Theme.active.g, Theme.active.b, 0.14)
-                        : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06)
-                    border.width: 1
-                    border.color: selected
-                        ? Qt.rgba(Theme.active.r, Theme.active.g, Theme.active.b, 0.45)
-                        : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.12)
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Until Clear"
-                        color: untilClearButton.selected ? Theme.active : Theme.subtext
-                        font.pixelSize: Math.round(9 * localScale)
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: ClipboardService.retentionReady
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ClipboardService.toggleRetentionUntilClear()
-                    }
                 }
             }
         }

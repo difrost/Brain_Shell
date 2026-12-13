@@ -45,6 +45,20 @@ QtObject {
     property bool _olderThanSupported: false
     property bool _versionChecked: false
 
+    // cliphist -max-items caps the stored history; enforced by `cliphist
+    // store` on every copy, so it is applied through the cliphist config
+    // file (~/.config/cliphist/config, "max-items <n>" per line).
+    readonly property int minMaxItems: 10
+    readonly property int maxMaxItems: 500
+    property int maxItems: 50
+
+    readonly property string _cliphistConfigDir:
+        (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config")
+        + "/cliphist"
+    readonly property string _cliphistConfigPath: _cliphistConfigDir + "/config"
+    property bool _cliphistConfigReady: false
+    property string _cliphistConfigText: ""
+
     property var _settingsStore: DataStore {
         path: root._settingsPath
         fallback: ({})
@@ -65,11 +79,18 @@ QtObject {
                 && data.retentionDays <= root.maxRetentionDays) {
             root.retentionDays = data.retentionDays
         }
+        if (typeof data.maxItems === "number"
+                && Number.isInteger(data.maxItems)
+                && data.maxItems >= root.minMaxItems
+                && data.maxItems <= root.maxMaxItems) {
+            root.maxItems = data.maxItems
+        }
         if (root.retentionDays > 0)
             root._lastFiniteRetentionDays = root.retentionDays
 
         root.retentionReady = true
         root._kickRetention()
+        root._syncCliphistMaxItems()
     }
 
     function setRetentionDays(value) {
@@ -82,11 +103,27 @@ QtObject {
         root.retentionDays = days
         if (!root.retentionReady) return
 
+        root._persistSettings()
+        root._kickRetention()
+    }
+
+    function setMaxItems(value) {
+        var parsed = Number(value)
+        if (isNaN(parsed) || !isFinite(parsed)) return
+        var n = Math.max(root.minMaxItems, Math.min(root.maxMaxItems, Math.round(parsed)))
+        if (n === root.maxItems) return
+
+        root.maxItems = n
+        if (root.retentionReady) root._persistSettings()
+        root._syncCliphistMaxItems()
+    }
+
+    function _persistSettings() {
         root._settingsStore.saveJson({
             retentionDays: root.retentionDays,
-            lastFiniteRetentionDays: root._lastFiniteRetentionDays
+            lastFiniteRetentionDays: root._lastFiniteRetentionDays,
+            maxItems: root.maxItems
         })
-        root._kickRetention()
     }
 
     function _kickRetention() {
@@ -442,9 +479,79 @@ QtObject {
         }
     }
 
+    // cliphist config is "key value" lines; only the max-items line is
+    // managed, every other line is preserved verbatim.
+    function _mergedCliphistConfig(base) {
+        var out = []
+        var found = false
+        var lines = base.split("\n")
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i]
+            if (/^[ \t]*max-items([ \t]+|[ \t]*$)/.test(line)) {
+                if (!found) {
+                    out.push("max-items " + root.maxItems)
+                    found = true
+                }
+                continue
+            }
+            out.push(line)
+        }
+        if (!found) {
+            while (out.length > 0 && out[out.length - 1].trim() === "") out.pop()
+            out.push("max-items " + root.maxItems)
+            out.push("")
+        }
+        return out.join("\n")
+    }
+
+    function _syncCliphistMaxItems() {
+        if (!root._cliphistConfigReady) return
+        var merged = root._mergedCliphistConfig(root._cliphistConfigText)
+        if (merged === root._cliphistConfigText) return
+        root._cliphistConfigText = merged
+        root._cliphistConfig.setText(merged)
+    }
+
+    property var _cliphistConfig: FileView {
+        path: root._cliphistConfigPath
+        preload: false
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            root._cliphistConfigText = text()
+            root._cliphistConfigReady = true
+            root._syncCliphistMaxItems()
+        }
+        onLoadFailed: function(error) {
+            if (error !== FileViewError.FileNotFound) {
+                console.warn("[ClipboardService] could not read cliphist config: "
+                             + FileViewError.toString(error))
+                return
+            }
+            root._cliphistConfigText = ""
+            root._cliphistConfigReady = true
+            root._syncCliphistMaxItems()
+        }
+        onSaveFailed: function(error) {
+            console.warn("[ClipboardService] could not update cliphist config: "
+                         + FileViewError.toString(error))
+        }
+    }
+
+    // FileView does not create missing parent directories.
+    property var _cliphistConfigMkdir: Process {
+        command: ["mkdir", "-p", root._cliphistConfigDir]
+        running: false
+        onExited: function(exitCode) {
+            if (exitCode === 0) root._cliphistConfig.reload()
+            else console.warn("[ClipboardService] could not create " + root._cliphistConfigDir)
+        }
+    }
+
     // ── Init ───────────────────────────────────────────────────────────────────
     Component.onCompleted: {
         _versionProc.running = true
+        _cliphistConfigMkdir.running = true
         load()
     }
 
