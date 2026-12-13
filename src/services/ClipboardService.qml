@@ -38,6 +38,13 @@ QtObject {
     property int _lastFiniteRetentionDays: 30
     property bool retentionReady: false
 
+    // cliphist wipe -older-than requires cliphist >= 0.8.0; older versions
+    // ignore unknown wipe arguments and erase the whole history, so finite
+    // retention stays clamped to "Until Clear" until the version check
+    // proves support.
+    property bool _olderThanSupported: false
+    property bool _versionChecked: false
+
     property var _settingsStore: DataStore {
         path: root._settingsPath
         fallback: ({})
@@ -62,7 +69,7 @@ QtObject {
             root._lastFiniteRetentionDays = root.retentionDays
 
         root.retentionReady = true
-        if (root.retentionDays > 0) root._retentionDebounce.restart()
+        root._kickRetention()
     }
 
     function setRetentionDays(value) {
@@ -79,7 +86,26 @@ QtObject {
             retentionDays: root.retentionDays,
             lastFiniteRetentionDays: root._lastFiniteRetentionDays
         })
-        if (days > 0) root._retentionDebounce.restart()
+        root._kickRetention()
+    }
+
+    function _kickRetention() {
+        if (!root.retentionReady || root.retentionDays <= 0) return
+        if (!root._versionChecked) return
+        if (!root._olderThanSupported) {
+            root.retentionDays = 0
+            return
+        }
+        root._retentionDebounce.restart()
+    }
+
+    function _onVersionChecked() {
+        if (!root._olderThanSupported)
+            console.warn("[ClipboardService] cliphist >= 0.8.0 is required for timed "
+                         + "retention ('wipe -older-than'); older versions ignore the "
+                         + "flag and would erase the whole history. Retention is "
+                         + "disabled until entries are cleared manually.")
+        root._kickRetention()
     }
 
     function toggleRetentionUntilClear() {
@@ -158,7 +184,8 @@ QtObject {
     }
 
     function _pruneHistory() {
-        if (!root.retentionReady || root.retentionDays <= 0) return
+        if (!root.retentionReady || root.retentionDays <= 0
+                || !root._olderThanSupported) return
         if (root._pruneProc.running) {
             root._prunePending = true
             return
@@ -391,8 +418,33 @@ QtObject {
         onTriggered: root._pruneHistory()
     }
 
+    property var _versionProc: Process {
+        command: ["cliphist", "version"]
+        running: false
+        stdout: SplitParser {
+            onRead: function(line) {
+                if (root._versionChecked) return
+                var m = /^version\t(\d+)\.(\d+)/.exec(line)
+                if (!m) return
+                root._olderThanSupported =
+                    parseInt(m[1], 10) > 0 || parseInt(m[2], 10) >= 8
+                root._versionChecked = true
+                root._onVersionChecked()
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            // cliphist missing or failed to report a version: keep pruning
+            // disabled rather than risk an argument-less `wipe`.
+            if (root._versionChecked) return
+            root._versionChecked = true
+            root._olderThanSupported = false
+            root._onVersionChecked()
+        }
+    }
+
     // ── Init ───────────────────────────────────────────────────────────────────
     Component.onCompleted: {
+        _versionProc.running = true
         load()
     }
 

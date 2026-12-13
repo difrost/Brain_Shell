@@ -159,7 +159,7 @@ For a complete breakdown of new features, architectural improvements, and bug fi
 - **cava** - Audio visualizer
 - **slurp** - Region/window selection
 - **wtype** - Keyboard input emulation
-- **cliphist** - Clipboard history manager
+- **cliphist** - Clipboard history manager (**>= 0.8.0** required for timed clipboard retention; older versions fall back to "Until Clear" because `wipe -older-than` is unsupported and would erase the whole history)
 
 </details>
 
