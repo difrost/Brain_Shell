@@ -28,11 +28,6 @@ Item {
 
     readonly property int popupWidth:  Math.round(420 * root.localScale)
     readonly property int popupHeight: Math.round(560 * root.localScale)
-        
-
-
-
-    
 
     // ── Content ────────────────────────────────────────────
     Item {

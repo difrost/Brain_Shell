@@ -49,7 +49,6 @@ Item {
                 text:     pins[pi].text    ?? "",
                 preview:  pins[pi].preview ?? pins[pi].text ?? "",
                 storedId: pins[pi].id      ?? "",
-                pinIndex: pi,
                 isImage:  false
             })
         }
@@ -230,7 +229,6 @@ Item {
                     previewText: modelData.preview ?? ""
                     fullText:    modelData.kind === "pinned" ? (modelData.text ?? "") : ""
                     isImage:     modelData.isImage ?? false
-                    pinnedIndex: modelData.kind === "pinned" ? modelData.pinIndex : -1
                 }
             }
 
@@ -285,18 +283,17 @@ component ClipRow: Item {
     property string previewText: ""   // cliphist list preview string
     property string fullText:    ""   // full decoded text (pinned items only)
     property bool   isImage:     false
-    property int    pinnedIndex: -1
 
     function deleteRow() {
         row._removing = true
-        delayedAction.isPinned    = row.isPinned
-        delayedAction.pinnedIndex = row.pinnedIndex
-        delayedAction.entryId     = row.entryId
+        delayedAction.isPinned = row.isPinned
+        delayedAction.entryId  = row.entryId
+        delayedAction.fullText = row.fullText
         delayedAction.restart()
     }
 
     function togglePin() {
-        if (row.isPinned) ClipboardService.unpinAt(row.pinnedIndex)
+        if (row.isPinned) ClipboardService.unpinById(row.entryId, row.fullText)
         else              ClipboardService.pinEntry(row.entryId, row.previewText)
     }
 
@@ -467,7 +464,7 @@ component ClipRow: Item {
                     visible: !row.isImage
                     onClicked: {
                         if (row.isPinned)
-                            ClipboardService.unpinAt(row.pinnedIndex)
+                            ClipboardService.unpinById(row.entryId, row.fullText)
                         else
                             ClipboardService.pinEntry(row.entryId, row.previewText)
                     }
@@ -479,9 +476,9 @@ component ClipRow: Item {
                     danger: true
                     onClicked: {
                         row._removing = true
-                        delayedAction.isPinned    = row.isPinned
-                        delayedAction.pinnedIndex = row.pinnedIndex
-                        delayedAction.entryId     = row.entryId
+                        delayedAction.isPinned = row.isPinned
+                        delayedAction.entryId  = row.entryId
+                        delayedAction.fullText = row.fullText
                         delayedAction.restart()
                     }
                 }
@@ -513,14 +510,16 @@ component ClipRow: Item {
     // Fires after the collapse animation completes so the list reflows smoothly
     Timer {
         id: delayedAction
-        property bool   isPinned:    false
-        property int    pinnedIndex: -1
-        property string entryId:     ""
+        property bool   isPinned: false
+        property string entryId:  ""
+        property string fullText: ""
         interval: 220
         onTriggered: {
             if (isPinned) {
-                // Remove from pin list
-                if (pinnedIndex >= 0) ClipboardService.unpinAt(pinnedIndex)
+                // Remove from pin list by stored id — the row index would be
+                // stale by the time this fires (pins may have been added or
+                // removed in the meantime).
+                ClipboardService.unpinById(entryId, fullText)
                 if (entryId !== "") ClipboardService.deleteEntry(entryId)
             } else {
                 if (entryId !== "") ClipboardService.deleteEntry(entryId)

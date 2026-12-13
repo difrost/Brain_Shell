@@ -47,6 +47,10 @@ QtObject {
 
     // ── History: list ──────────────────────────────────────────────────────────
     property var _partialEntries: []
+    // Set by onExited: a run that was terminated (e.g. by load() restarting
+    // the poll) or crashed must not commit its possibly truncated partial
+    // list — that would flash a half-empty history at the user.
+    property bool _listExitClean: true
 
     property var _listProc: Process {
         command: ["bash", "-c", "cliphist list 2>/dev/null"]
@@ -67,11 +71,17 @@ QtObject {
             }
         }
 
+        onExited: function(exitCode, exitStatus) {
+            // exitStatus 0 = QProcess::NormalExit (the enum reaches QML as
+            // its int value; the QProcess type itself is not registered).
+            root._listExitClean = exitStatus === 0 && exitCode === 0
+        }
+
         onRunningChanged: {
             if (running) {
                 root._partialEntries = []
                 root.loading = true
-            } else {
+            } else if (root._listExitClean) {
                 // Only replace the model when the history actually changed:
                 // reassigning rebuilds every delegate (scroll/selection reset,
                 // image previews reloaded) on each 5 s poll.
@@ -100,6 +110,14 @@ QtObject {
 
     function copyEntry(id) {
         if (!root._validId(id)) return
+        // Refuse ids that are no longer in the model: decoding a stale id
+        // (e.g. after an external `cliphist wipe`) would feed wl-copy empty
+        // stdin and silently clear the user's clipboard.
+        var known = false
+        for (var i = 0; i < root.entries.length; i++) {
+            if (String(root.entries[i].id) === String(id)) { known = true; break }
+        }
+        if (!known) return
         _copyProc.command = ["bash", "-c", "cliphist decode \"$1\" 2>/dev/null | wl-copy", "_", String(id)]
         _copyProc.running = false
         _copyProc.running = true
@@ -154,7 +172,10 @@ QtObject {
         running: false
         stdout: StdioCollector {
             onStreamFinished: {
-                var decoded = text.trim()
+                // Pin the decoded content as-is: trimming would lose outer
+                // whitespace and make copying the pin inexact. Only a truly
+                // empty decode (entry vanished, e.g. external wipe) is skipped.
+                var decoded = text
                 if (decoded !== "" && root._pinQueue.length > 0) {
                     var currentItem = root._pinQueue[0]
                     var list = root.pinned.filter(function(p) { return p.text !== decoded })
@@ -195,9 +216,18 @@ QtObject {
         _decodeProc.running = true
     }
 
-    function unpinAt(index) {
-        var list = root.pinned.slice()
-        list.splice(index, 1)
+    // Unpin by the cliphist row id stored at pin time. The id is the stable
+    // key: row indices shift when the list reflows or the poll replaces the
+    // model, so an index captured before a delayed action fires can point at
+    // the wrong pin. When no id is available (legacy/corrupt pins) fall back
+    // to matching by text, which is unique because pins dedup by text.
+    function unpinById(id, text) {
+        var keyId = String(id ?? "")
+        var list = root.pinned.filter(function(p) {
+            if (keyId !== "") return String(p.id ?? "") !== keyId
+            return String(p.text ?? "") !== String(text ?? "")
+        })
+        if (list.length === root.pinned.length) return
         root.pinned = list
         root._savePins()
     }
@@ -218,27 +248,42 @@ QtObject {
     }
 
     // ── Wipe on Quickshell close ───────────────────────────────────────────────
+    // Must be detached: ~Process() kills still-running children during
+    // teardown, so a normal start here would be terminated mid-wipe. The
+    // detached process survives shell exit.
     property var _shutdownWipeProc: Process {
         command: root._wipeCmd
         running: false
     }
 
     Component.onDestruction: {
-        _shutdownWipeProc.running = true
+        _shutdownWipeProc.startDetached()
     }
 
     // ── Install a systemd user service that wipes on OS shutdown/reboot ────────
+    // Nix systems get the equivalent declarative unit from the home-manager
+    // module instead (writing into a Home-Manager-managed config tree is
+    // wrong, and store paths baked in by `which` would go stale anyway).
+    // The unit is only rewritten (and the daemon reloaded) when its content
+    // actually changes, mirroring KeybindService.
     property var _setupServiceProc: Process {
         command: ["bash", "-c",
-            "mkdir -p ~/.config/systemd/user && " +
+            "mkdir -p \"$1\" ~/.config/systemd/user && " +
             "TRUE_BIN=$(which true 2>/dev/null || echo 'true') && " +
             "CLIP_BIN=$(which cliphist 2>/dev/null || echo 'cliphist') && " +
+            "TMP_UNIT=$(mktemp \"$1/cliphist-wipe.XXXXXX\") && " +
             "printf '[Unit]\\nDescription=Wipe cliphist history on logout/shutdown\\n\\n" +
             "[Service]\\nType=oneshot\\nRemainAfterExit=true\\nExecStart=%s\\nExecStop=%s wipe\\n\\n" +
-            "[Install]\\nWantedBy=default.target\\n' \"$TRUE_BIN\" \"$CLIP_BIN\" " +
-            "> ~/.config/systemd/user/cliphist-wipe.service && " +
-            "systemctl --user daemon-reload && " +
-            "systemctl --user enable --now cliphist-wipe.service 2>/dev/null || true"]
+            "[Install]\\nWantedBy=default.target\\n' \"$TRUE_BIN\" \"$CLIP_BIN\" > \"$TMP_UNIT\" && " +
+            "chmod 0644 \"$TMP_UNIT\" && " +
+            "if cmp -s \"$TMP_UNIT\" ~/.config/systemd/user/cliphist-wipe.service; then " +
+            "rm -f \"$TMP_UNIT\"; " +
+            "else " +
+            "mv -f \"$TMP_UNIT\" ~/.config/systemd/user/cliphist-wipe.service && " +
+            "systemctl --user daemon-reload; " +
+            "fi && " +
+            "systemctl --user enable --now cliphist-wipe.service 2>/dev/null || true",
+            "_", Paths.runtimeDir]
         running: false
     }
 
