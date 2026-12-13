@@ -30,6 +30,62 @@ QtObject {
     property var  pinned:  []
     property bool loading: false
 
+    readonly property string _settingsPath:
+        ShellState.userDataDir + "/clipboard_settings.json"
+    readonly property int maxRetentionDays: 36500
+    readonly property int lastFiniteRetentionDays: _lastFiniteRetentionDays
+    property int retentionDays: 0
+    property int _lastFiniteRetentionDays: 30
+    property bool retentionReady: false
+
+    property var _settingsStore: DataStore {
+        path: root._settingsPath
+        fallback: ({})
+        validate: function(d) { return d !== null && typeof d === "object" && !Array.isArray(d) }
+        onReady: function(data) { root._applySettings(data) }
+    }
+
+    function _applySettings(data) {
+        if (typeof data.lastFiniteRetentionDays === "number"
+                && Number.isInteger(data.lastFiniteRetentionDays)
+                && data.lastFiniteRetentionDays >= 1
+                && data.lastFiniteRetentionDays <= root.maxRetentionDays) {
+            root._lastFiniteRetentionDays = data.lastFiniteRetentionDays
+        }
+        if (typeof data.retentionDays === "number"
+                && Number.isInteger(data.retentionDays)
+                && data.retentionDays >= 0
+                && data.retentionDays <= root.maxRetentionDays) {
+            root.retentionDays = data.retentionDays
+        }
+        if (root.retentionDays > 0)
+            root._lastFiniteRetentionDays = root.retentionDays
+
+        root.retentionReady = true
+        if (root.retentionDays > 0) root._retentionDebounce.restart()
+    }
+
+    function setRetentionDays(value) {
+        var parsed = Number(value)
+        if (isNaN(parsed) || !isFinite(parsed)) return
+        var days = Math.max(0, Math.min(root.maxRetentionDays, Math.round(parsed)))
+        if (days > 0) root._lastFiniteRetentionDays = days
+        if (days === root.retentionDays && root.retentionReady) return
+
+        root.retentionDays = days
+        if (!root.retentionReady) return
+
+        root._settingsStore.saveJson({
+            retentionDays: root.retentionDays,
+            lastFiniteRetentionDays: root._lastFiniteRetentionDays
+        })
+        if (days > 0) root._retentionDebounce.restart()
+    }
+
+    function toggleRetentionUntilClear() {
+        root.setRetentionDays(root.retentionDays === 0 ? root._lastFiniteRetentionDays : 0)
+    }
+
     readonly property string _pinsPath:
         ShellState.userDataDir + "/clipboard_pins.json"
 
@@ -99,6 +155,18 @@ QtObject {
     function load() {
         if (_listProc.running) _listProc.running = false
         _listProc.running = true
+    }
+
+    function _pruneHistory() {
+        if (!root.retentionReady || root.retentionDays <= 0) return
+        if (root._pruneProc.running) {
+            root._prunePending = true
+            return
+        }
+        root._pruneProc.command = [
+            "cliphist", "wipe", "-older-than", String(root.retentionDays * 24) + "h"
+        ]
+        root._pruneProc.running = true
     }
 
     // ── Copy ───────────────────────────────────────────────────────────────────
@@ -243,53 +311,88 @@ QtObject {
     }
 
     function wipeHistory() {
+        root._retentionDebounce.stop()
         _wipeProc.running = false
         _wipeProc.running = true
     }
 
-    // ── Wipe on Quickshell close ───────────────────────────────────────────────
-    // Must be detached: ~Process() kills still-running children during
-    // teardown, so a normal start here would be terminated mid-wipe. The
-    // detached process survives shell exit.
-    property var _shutdownWipeProc: Process {
-        command: root._wipeCmd
+    // A previous release installed this unit with ExecStop=cliphist wipe.
+    // Replace only that known unit with a no-op before disabling it, so the
+    // next logout cannot erase history after this version has been upgraded.
+    property var _legacyWipeUnit: FileView {
+        path: Quickshell.env("HOME") + "/.config/systemd/user/cliphist-wipe.service"
+        preload: true
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            if (Paths.isNix) return
+            var oldText = text()
+            if (oldText.indexOf("Description=Wipe cliphist history on logout/shutdown") < 0
+                    || !/^ExecStop=.*cliphist.*\bwipe\b/m.test(oldText)) return
+            setText("[Unit]\nDescription=Clipboard history retention managed by "
+                    + Brand.displayName + "\n\n"
+                    + "[Service]\nType=oneshot\nRemainAfterExit=true\n"
+                    + "ExecStart=/usr/bin/true\nExecStop=/usr/bin/true\n\n"
+                    + "[Install]\nWantedBy=default.target\n")
+        }
+        onSaved: {
+            if (!Paths.isNix) root._legacyWipeReloadProc.running = true
+        }
+        onLoadFailed: function(error) {
+            if (error !== FileViewError.FileNotFound && !Paths.isNix)
+                console.warn("[ClipboardService] could not inspect legacy cliphist-wipe unit: "
+                             + FileViewError.toString(error))
+        }
+    }
+
+    property var _legacyWipeReloadProc: Process {
+        command: ["systemctl", "--user", "daemon-reload"]
+        running: false
+        onExited: function(exitCode) {
+            if (exitCode === 0) root._legacyWipeDisableProc.running = true
+            else console.warn("[ClipboardService] systemd daemon-reload failed while migrating cliphist-wipe")
+        }
+    }
+
+    property var _legacyWipeDisableProc: Process {
+        command: ["systemctl", "--user", "disable", "cliphist-wipe.service"]
         running: false
     }
 
-    Component.onDestruction: {
-        _shutdownWipeProc.startDetached()
+    property var _pruneProc: Process {
+        command: []
+        running: false
+        onExited: function(exitCode, exitStatus) {
+            if (exitStatus !== 0 || exitCode !== 0)
+                console.warn("[ClipboardService] retention cleanup failed (exit "
+                             + exitCode + ")")
+        }
+        onRunningChanged: {
+            if (running) return
+            root.load()
+            if (root._prunePending) {
+                root._prunePending = false
+                root._retentionDebounce.restart()
+            }
+        }
+    }
+    property bool _prunePending: false
+
+    property var _retentionDebounce: Timer {
+        interval: 500
+        repeat: false
+        onTriggered: root._pruneHistory()
     }
 
-    // ── Install a systemd user service that wipes on OS shutdown/reboot ────────
-    // Nix systems get the equivalent declarative unit from the home-manager
-    // module instead (writing into a Home-Manager-managed config tree is
-    // wrong, and store paths baked in by `which` would go stale anyway).
-    // The unit is only rewritten (and the daemon reloaded) when its content
-    // actually changes, mirroring KeybindService.
-    property var _setupServiceProc: Process {
-        command: ["bash", "-c",
-            "mkdir -p \"$1\" ~/.config/systemd/user && " +
-            "TRUE_BIN=$(which true 2>/dev/null || echo 'true') && " +
-            "CLIP_BIN=$(which cliphist 2>/dev/null || echo 'cliphist') && " +
-            "TMP_UNIT=$(mktemp \"$1/cliphist-wipe.XXXXXX\") && " +
-            "printf '[Unit]\\nDescription=Wipe cliphist history on logout/shutdown\\n\\n" +
-            "[Service]\\nType=oneshot\\nRemainAfterExit=true\\nExecStart=%s\\nExecStop=%s wipe\\n\\n" +
-            "[Install]\\nWantedBy=default.target\\n' \"$TRUE_BIN\" \"$CLIP_BIN\" > \"$TMP_UNIT\" && " +
-            "chmod 0644 \"$TMP_UNIT\" && " +
-            "if cmp -s \"$TMP_UNIT\" ~/.config/systemd/user/cliphist-wipe.service; then " +
-            "rm -f \"$TMP_UNIT\"; " +
-            "else " +
-            "mv -f \"$TMP_UNIT\" ~/.config/systemd/user/cliphist-wipe.service && " +
-            "systemctl --user daemon-reload; " +
-            "fi && " +
-            "systemctl --user enable --now cliphist-wipe.service 2>/dev/null || true",
-            "_", Paths.runtimeDir]
-        running: false
+    property var _retentionTimer: Timer {
+        interval: 24 * 60 * 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: root._pruneHistory()
     }
 
     // ── Init ───────────────────────────────────────────────────────────────────
     Component.onCompleted: {
-        if (!Paths.isNix) _setupServiceProc.running = true
         load()
     }
 

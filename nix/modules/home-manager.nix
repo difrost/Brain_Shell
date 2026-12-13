@@ -151,22 +151,19 @@ in
       Install.WantedBy = [ "graphical-session.target" ];
     };
 
-    # Wipe the cliphist history on logout/shutdown. The runtime installer in
-    # ClipboardService skips Nix systems (it would write into the
-    # Home-Manager-managed config tree), so this declarative unit covers Nix
-    # instead: a oneshot that stays "active" via RemainAfterExit, with the
-    # actual wipe in ExecStop when the user session stops.
+    # Keep the old unit name with a no-op ExecStop so upgrades replace the
+    # previous destructive wipe before systemd stops the active unit. History
+    # expiry is now managed by ClipboardService according to clipboard settings.
     systemd.user.services.cliphist-wipe = {
       Unit = {
-        Description = "Wipe cliphist history on logout/shutdown";
+        Description = "Clipboard history retention compatibility";
       };
       Service = {
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = "${pkgs.coreutils}/bin/true";
-        ExecStop = "${lib.getExe pkgs.cliphist} wipe";
+        ExecStop = "${pkgs.coreutils}/bin/true";
       };
-      Install.WantedBy = [ "default.target" ];
     };
 
     xdg.configFile."hypr/lua.d/${brand.slug}.lua" =
