@@ -26,33 +26,42 @@ import "../../"
 // left frame border and the center notch. Hosts the "control" widgets in
 // left-to-right order:
 //   ControlPanel   — OS logo button, opens the ArchMenu popup
-//   Workspaces     — numbered workspace dots + scratchpad overlay
 //   LayoutDisplayer— active tiling-layout indicator/cycler
+//   Workspaces     — numbered workspace dots + scratchpad overlay
 //
 // All children share `localScale` (screen scale x notch height / reference
 // height, set by DynamicSurface) and are
 // vertically centered; horizontal positioning is handled by the parent
 // notch area, so this Row must NOT center itself (see note below).
 Row {
+	id: root
 	property real localScale: 1.0
 	height:  parent.height
 	spacing: Math.round(5 * localScale)
 	// Note: Do NOT add anchors.centerIn: parent here. TopBar handles that.
 
+	// Filled notch background ends at LayoutDisplayer's right edge;
+	// Workspaces sits in the transparent remainder of the notch
+	// (SurfaceShape.leftNotchFillWidth).
+	readonly property real filledWidth: Math.round(Theme.notchPadding * localScale)
+		+ controlPanel.width + spacing + layoutDisplayer.implicitWidth
+
 	// 1. Arch Icon (Power Menu Trigger)
-	ControlPanel{ 
+	ControlPanel{
+		id: controlPanel
 		localScale: parent.localScale
 		anchors.verticalCenter: parent.verticalCenter
 	}
 
-	// 2. Workspaces
-	Workspaces { 
+	// 2. LayoutDisplay
+	LayoutDisplayer {
+		id: layoutDisplayer
 		localScale: parent.localScale
 		anchors.verticalCenter: parent.verticalCenter
-	} 
-	
-	//3. LayoutDisplay
-	LayoutDisplayer { 
+	}
+
+	// 3. Workspaces
+	Workspaces {
 		localScale: parent.localScale
 		anchors.verticalCenter: parent.verticalCenter
 	}

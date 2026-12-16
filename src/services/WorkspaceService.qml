@@ -21,6 +21,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import "../"
 
 // WorkspaceService — Hyprland client/window tracking + workspace paging.
 //
@@ -37,7 +38,8 @@ QtObject {
     id: root
 
     // ── Grouped paging ───────────────────────────────────────────────────────
-    readonly property int groupSize: 10
+    // Configurable via PrefsService.workspaceGroupSize (clamped 2–10 there).
+    readonly property int groupSize: Math.max(2, Math.min(10, PrefsService.workspaceGroupSize))
 
     readonly property int groupStart: {
         var wsId = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1

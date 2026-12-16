@@ -31,8 +31,9 @@ import "../../services"
 // workspace content" design); the icon IS the indicator — no dot.
 //
 // Slot state (iconSrc empty → falls back to a plain colored dot):
-//   active   → focused workspace (elongated pill behind the icon)
-//   urgent   → pulsing animation + urgent-colored pill
+//   active   → focused workspace: only the app icon, scaled to (nearly)
+//              the full notch height; inactive icons render smaller
+//   urgent   → pulsing animation + urgent-colored ring behind the icon
 //   occupied → icon shown; empty → dimmed dot
 //
 // Interactions:
@@ -46,8 +47,15 @@ Rectangle {
     id: root
     
     property real localScale: 1.0
-    // Slot footprint shared by icons and fallback dots.
-    readonly property int iconSlot: Math.round(16 * localScale)
+    // localScale (leftScale) already encodes notchHeightLeft, so the full
+    // notch pixel height is notchReferenceHeight * localScale.
+    readonly property int notchH:     Math.round(Theme.notchReferenceHeight * localScale)
+    readonly property int vGap:       Math.round(3 * localScale)
+    // Active icon fills the slot height (little gap from the notch top via
+    // vGap); inactive icons and fallback dots are smaller.
+    readonly property int slotH:      Math.max(1, notchH - 2 * vGap)
+    readonly property int activeIcon: Math.max(iconSlot, slotH - Math.round(2 * localScale))
+    readonly property int iconSlot:   Math.round(18 * localScale)
     // ── Workspace Dispatch (Lua dispatchers via HyprService) ───────────
     function dispatchWorkspace(wsTarget, isSpecialToggle = false) {
         if (isSpecialToggle) HyprService.toggleSpecial(wsTarget)
@@ -60,7 +68,7 @@ Rectangle {
 
     // Auto-size
     width: workspaceRow.width + Math.round(Theme.wsPadding * 2 * localScale)
-    height: iconSlot + Math.round(Theme.wsPadding * 2 * localScale)
+    height: slotH
 
     // --- 2. LOGIC: Raw Event Listener ---
     property bool isScratchpad: false
@@ -152,36 +160,49 @@ Rectangle {
                 property bool isUrgent:   ws !== undefined && ws.urgent
                 property string iconSrc: WorkspaceService.appIconForWorkspace(wsId)
                 readonly property bool hasIcon: iconSrc !== "" && isOccupied
+                // Active workspace shows only its app icon at full slot
+                // height; inactive icons render smaller.
+                readonly property int iconSize: isActive ? root.activeIcon : root.iconSlot
 
-                // Icon and fallback dot share this footprint; the active
-                // workspace keeps the elongated pill width.
-                width:  isActive ? Math.round(Theme.wsActiveWidth * localScale) : root.iconSlot
-                height: root.iconSlot
+                width:  iconSize
+                height: root.slotH
 
-                // --- State pill (also the fallback dot when no icon) ---
+                // --- Urgent ring behind the icon ---
                 Rectangle {
                     anchors.centerIn: parent
-                    width:  parent.width
-                    height: parent.height
+                    width:  Math.min(dot.iconSize + Math.round(4 * localScale), root.slotH)
+                    height: width
                     radius: height / 2
-                    color: {
-                        if (dot.isActive)                          return Theme.wsActive
-                        if (dot.isUrgent)                          return Theme.wsUrgent
-                        if (!dot.hasIcon && dot.isOccupied)        return Theme.wsOccupied
-                        if (!dot.hasIcon)                          return Theme.wsEmpty
-                        return "transparent"   // bare icon, no highlight
-                    }
-                    visible: dot.isActive || dot.isUrgent || !dot.hasIcon
+                    color: Theme.wsUrgent
+                    visible: dot.isUrgent && dot.hasIcon
 
                     Behavior on color { ColorAnimation { duration: Anim.normal} }
-                    Behavior on width { NumberAnimation { duration: Anim.normal; easing.type: Anim.outBack; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
+                }
+
+                // --- Fallback dot when the workspace has no icon ---
+                Rectangle {
+                    anchors.centerIn: parent
+                    width:  dot.isActive ? root.activeIcon - Math.round(2 * localScale) : root.iconSlot
+                    height: width
+                    radius: height / 2
+                    color: {
+                        if (dot.isActive)                    return Theme.wsActive
+                        if (dot.isUrgent)                    return Theme.wsUrgent
+                        if (dot.isOccupied)                  return Theme.wsOccupied
+                        return Theme.wsEmpty
+                    }
+                    visible: !dot.hasIcon
+
+                    Behavior on color  { ColorAnimation  { duration: Anim.normal} }
+                    Behavior on width  { NumberAnimation { duration: Anim.normal; easing.type: Anim.outBack; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
+                    Behavior on height { NumberAnimation { duration: Anim.normal; easing.type: Anim.outBack; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod} }
                 }
 
                 // --- App icon (biggest window on this workspace) ---
                 Image {
                     anchors.centerIn: parent
-                    width:  root.iconSlot
-                    height: root.iconSlot
+                    width:  dot.iconSize
+                    height: dot.iconSize
                     source: dot.iconSrc
                     visible: dot.hasIcon
                     fillMode: Image.PreserveAspectFit
@@ -191,7 +212,7 @@ Rectangle {
 
                 // --- Urgent pulse ---
                 SequentialAnimation {
-                    running: dot.isUrgent && !dot.isActive
+                    running: dot.isUrgent
                     loops:   Animation.Infinite
 
                     NumberAnimation {

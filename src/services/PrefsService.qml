@@ -73,6 +73,14 @@ QtObject {
     onNhCenterChanged: { var v = Math.max(24, Math.min(50, nhCenter)); if (v !== nhCenter) nhCenter = v; if (root._loaded) root.saveConfig() }
     onNhRightChanged: { var v = Math.max(24, Math.min(50, nhRight)); if (v !== nhRight) nhRight = v; if (root._loaded) root.saveConfig() }
 
+    // Workspace icons shown per page in the left notch — clamped to 2–10
+    property int workspaceGroupSize: 5
+    onWorkspaceGroupSizeChanged: {
+        var v = Math.max(2, Math.min(10, workspaceGroupSize))
+        if (v !== workspaceGroupSize) workspaceGroupSize = v
+        if (root._loaded) root.saveConfig()
+    }
+
     // Popup Behavior
     property bool globalHoverMode: true
     property bool hoverDashboard: false
@@ -142,6 +150,7 @@ QtObject {
             if (o.notchHeightLeft !== undefined) root.nhLeft = o.notchHeightLeft
             if (o.notchHeightCenter !== undefined) root.nhCenter = o.notchHeightCenter
             if (o.notchHeightRight !== undefined) root.nhRight = o.notchHeightRight
+            if (o.workspaceGroupSize !== undefined) root.workspaceGroupSize = o.workspaceGroupSize
 
             if (o.globalHoverMode !== undefined) root.globalHoverMode = o.globalHoverMode
             if (o.hoverDashboard !== undefined) root.hoverDashboard = o.hoverDashboard
@@ -254,6 +263,7 @@ QtObject {
             notchHeightLeft: root.nhLeft,
             notchHeightCenter: root.nhCenter,
             notchHeightRight: root.nhRight,
+            workspaceGroupSize: root.workspaceGroupSize,
             globalHoverMode: root.globalHoverMode,
             hoverDashboard: root.hoverDashboard,
             hoverNetwork: root.hoverNetwork,

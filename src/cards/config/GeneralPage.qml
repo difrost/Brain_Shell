@@ -70,6 +70,15 @@ Item {
                         }
                     }
                 }
+                SettingsDivider { localScale: root.localScale }
+                SettingsSlider {
+                    localScale: root.localScale
+                    text: "Workspaces per Page"
+                    description: "How many workspace icons the left notch shows before paging to the next group."
+                    from: 2; to: 10; stepSize: 1; value: PrefsService.workspaceGroupSize
+                    defaultValue: 5
+                    onValueChanged: { if (value !== PrefsService.workspaceGroupSize) { PrefsService.workspaceGroupSize = Math.round(value) } }
+                }
             }
 
             SettingsGroup {

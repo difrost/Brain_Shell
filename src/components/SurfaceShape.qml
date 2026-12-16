@@ -37,6 +37,9 @@ Shape {
     // --- TOP NOTCHES ---
     property real baseNotchHeight: Math.round(Theme.notchHeight * localScale)
     property real leftNotchWidth: 0.001
+    // Filled part of the left notch (ControlPanel + LayoutDisplayer);
+    // the remainder of leftNotchWidth stays transparent for Workspaces.
+    property real leftNotchFillWidth: leftNotchWidth
     property real leftNotchHeight: baseNotchHeight
     
     property real centerNotchWidth: 0.001
@@ -110,6 +113,7 @@ Shape {
     Behavior on centerNotchWidth { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
     Behavior on leftNotchHeight { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
     Behavior on leftNotchWidth { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
+    Behavior on leftNotchFillWidth { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
     Behavior on rightNotchHeight { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
     Behavior on rightNotchWidth { NumberAnimation { duration: Anim.transition; easing.type: Anim.outCubic; easing.overshoot: Anim.globalOvershoot; easing.amplitude: Anim.globalAmplitude; easing.period: Anim.globalPeriod } }
     
@@ -226,17 +230,17 @@ Shape {
         PathArc { x: (w/2) - (centerNotchWidth/2) - cnFr; y: t; radiusX: cnFr; radiusY: cnFr; direction: PathArc.Counterclockwise }
         
         // Top screen edge going left towards left notch
-        PathLine { x: t + leftNotchWidth + lnRightFlare; y: t }
+        PathLine { x: t + leftNotchFillWidth + lnRightFlare; y: t }
         
         // LEFT NOTCH (Flush to left edge)
         // Right flare of left notch (Concave)
-        PathArc { x: t + leftNotchWidth; y: t + lnRightFlare; radiusX: lnRightFlare; radiusY: lnRightFlare; direction: PathArc.Counterclockwise }
+        PathArc { x: t + leftNotchFillWidth; y: t + lnRightFlare; radiusX: lnRightFlare; radiusY: lnRightFlare; direction: PathArc.Counterclockwise }
         
         // Right vertical edge of left notch
-        PathLine { x: t + leftNotchWidth; y: t + leftNotchHeight - lnInnerR }
+        PathLine { x: t + leftNotchFillWidth; y: t + leftNotchHeight - lnInnerR }
         
         // Bottom-right curve of left notch (Convex)
-        PathArc { x: t + leftNotchWidth - lnInnerR; y: t + leftNotchHeight; radiusX: lnInnerR; radiusY: lnInnerR; direction: PathArc.Clockwise }
+        PathArc { x: t + leftNotchFillWidth - lnInnerR; y: t + leftNotchHeight; radiusX: lnInnerR; radiusY: lnInnerR; direction: PathArc.Clockwise }
         
         // Bottom edge of left notch
         PathLine { x: t + lnLeftMelt; y: t + leftNotchHeight }

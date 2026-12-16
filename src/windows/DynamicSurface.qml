@@ -231,6 +231,7 @@ PanelWindow {
         }
         
         leftNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? 0.001 : Math.max(Math.round(Theme.lNotchMinWidth * root.leftScale), Math.min(Math.round(Theme.lNotchMaxWidth * root.leftScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.leftScale)))
+        leftNotchFillWidth: Math.min(leftContent.filledWidth, surfaceShape.leftNotchWidth)
         leftNotchHeight: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? surfaceShape.innerRadius : Math.round(Theme.notchHeightLeft * root.localScale)
         centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (root.sIsTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * root.centerScale), Math.min(Math.round(Theme.cNotchMaxWidth * root.centerScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.centerScale))))
         centerNotchHeight: {
