@@ -169,7 +169,7 @@ QtObject {
     // Set by onExited: a run that was terminated (e.g. by load() restarting
     // the poll) or crashed must not commit its possibly truncated partial
     // list — that would flash a half-empty history at the user.
-    property bool _listExitClean: true
+    property bool _listExitClean: false
 
     property var _listProc: Process {
         command: ["bash", "-c", "cliphist list 2>/dev/null"]
@@ -199,16 +199,19 @@ QtObject {
         onRunningChanged: {
             if (running) {
                 root._partialEntries = []
+                root._listExitClean = false
                 root.loading = true
-            } else if (root._listExitClean) {
-                // Only replace the model when the history actually changed:
-                // reassigning rebuilds every delegate (scroll/selection reset,
-                // image previews reloaded) on each 5 s poll.
-                var next = root._partialEntries
-                var same = next.length === root.entries.length
-                for (var i = 0; same && i < next.length; i++)
-                    same = next[i].id === root.entries[i].id && next[i].preview === root.entries[i].preview
-                if (!same) root.entries = next.slice()
+            } else {
+                if (root._listExitClean) {
+                    // Only replace the model when the history actually changed:
+                    // reassigning rebuilds every delegate (scroll/selection reset,
+                    // image previews reloaded) on each 5 s poll.
+                    var next = root._partialEntries
+                    var same = next.length === root.entries.length
+                    for (var i = 0; same && i < next.length; i++)
+                        same = next[i].id === root.entries[i].id && next[i].preview === root.entries[i].preview
+                    if (!same) root.entries = next.slice()
+                }
                 root._partialEntries = []
                 root.loading = false
             }
