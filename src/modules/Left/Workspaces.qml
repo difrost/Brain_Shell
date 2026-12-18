@@ -211,8 +211,12 @@ Rectangle {
                 }
 
                 // --- Urgent pulse ---
+                // Not for the active workspace: its icon already fills the
+                // notch height and would be clipped when scaled; the urgent
+                // ring still marks it.
+                readonly property bool pulsing: dot.isUrgent && !dot.isActive
                 SequentialAnimation {
-                    running: dot.isUrgent
+                    running: dot.pulsing
                     loops:   Animation.Infinite
 
                     NumberAnimation {
@@ -231,9 +235,9 @@ Rectangle {
                     }
                 }
 
-                // Reset scale when no longer urgent
-                onIsUrgentChanged: {
-                    if (!dot.isUrgent) dot.scale = 1.0
+                // Reset scale when the pulse stops
+                onPulsingChanged: {
+                    if (!dot.pulsing) dot.scale = 1.0
                 }
 
                 MouseArea {

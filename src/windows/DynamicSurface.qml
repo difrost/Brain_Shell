@@ -43,6 +43,13 @@ PanelWindow {
     readonly property real centerScale: localScale * Theme.notchHeightCenter / Theme.notchReferenceHeight
     readonly property real rightScale:  localScale * Theme.notchHeightRight  / Theme.notchReferenceHeight
 
+    // Left notch geometry targets (un-animated). The fill width must be derived
+    // from the target, not the animated SurfaceShape.leftNotchWidth, so both
+    // animate in lockstep instead of chaining Behaviors.
+    readonly property bool leftNotchCollapsed: ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))
+    readonly property real leftNotchOpenWidth: Math.max(Math.round(Theme.lNotchMinWidth * root.leftScale), Math.min(Math.round(Theme.lNotchMaxWidth * root.leftScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.leftScale)))
+    readonly property real leftNotchTargetWidth: leftNotchCollapsed ? 0.001 : leftNotchOpenWidth
+
     readonly property bool   ownsPopup:              SurfaceState.ownedBy(screen ? screen.name : "")
     readonly property string sActiveSurface:         ownsPopup ? SurfaceState.activeSurface : "none"
     readonly property string sActiveContent:         ownsPopup ? SurfaceState.activeContent : "none"
@@ -154,7 +161,7 @@ PanelWindow {
     Item {
         id: fmLeftTrigger
         anchors { left: parent.left; top: parent.top; leftMargin: Math.round(Theme.borderWidth * root.localScale) }
-        width: Math.max(Math.round(Theme.lNotchMinWidth * root.leftScale), Math.min(Math.round(Theme.lNotchMaxWidth * root.leftScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.leftScale)))
+        width: root.leftNotchOpenWidth
         height: Math.round(Theme.notchHeightLeft * root.localScale)
         visible: ShellState.focusMode
         z: -1
@@ -230,9 +237,9 @@ PanelWindow {
             return Math.round(Theme.popupMaxHeight * root.localScale);
         }
         
-        leftNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? 0.001 : Math.max(Math.round(Theme.lNotchMinWidth * root.leftScale), Math.min(Math.round(Theme.lNotchMaxWidth * root.leftScale), leftContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.leftScale)))
-        leftNotchFillWidth: Math.min(leftContent.filledWidth, surfaceShape.leftNotchWidth)
-        leftNotchHeight: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmLeftHov.hovered || leftNotchHover.hovered))) ? surfaceShape.innerRadius : Math.round(Theme.notchHeightLeft * root.localScale)
+        leftNotchWidth: root.leftNotchTargetWidth
+        leftNotchFillWidth: Math.min(leftContent.filledWidth, root.leftNotchTargetWidth)
+        leftNotchHeight: root.leftNotchCollapsed ? surfaceShape.innerRadius : Math.round(Theme.notchHeightLeft * root.localScale)
         centerNotchWidth: (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) ? 0.001 : (root.sIsTopExpanded ? Math.round(Popups.dashboardPageWidth * root.localScale) : Math.max(Math.round(Theme.cNotchMinWidth * root.centerScale), Math.min(Math.round(Theme.cNotchMaxWidth * root.centerScale), centerContent.implicitWidth + Math.round(Theme.notchPadding * 2 * root.centerScale))))
         centerNotchHeight: {
             if (ShellState.focusMode && !(PrefsService.focusModeHoverExpand && (fmCenterHov.hovered || centerNotchHover.hovered)) && !root.sIsTopExpanded && !ShellState.screenRecord && !ScreenRecService.recording && !Popups.miniPlayerOpen) return 0.001;
@@ -287,10 +294,15 @@ PanelWindow {
             height: Math.round(Theme.notchHeightLeft * root.localScale)
             anchors.top: parent.top
             
+            // Left-anchored at notchPadding so LeftContent.filledWidth matches
+            // the real LayoutDisplayer edge regardless of notch min/max clamping.
             LeftContent {
                 localScale: root.leftScale
                 id: leftContent
-                anchors.centerIn: parent
+                fillFlare: surfaceShape.flareRadius
+                anchors.left: parent.left
+                anchors.leftMargin: Math.round(Theme.notchPadding * root.leftScale)
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
     }

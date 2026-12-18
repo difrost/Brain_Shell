@@ -43,8 +43,12 @@ Row {
 	// Filled notch background ends at LayoutDisplayer's right edge;
 	// Workspaces sits in the transparent remainder of the notch
 	// (SurfaceShape.leftNotchFillWidth).
+	// Assumes the parent left-anchors this Row at notchPadding.
 	readonly property real filledWidth: Math.round(Theme.notchPadding * localScale)
-		+ controlPanel.width + spacing + layoutDisplayer.implicitWidth
+		+ controlPanel.width + spacing + layoutDisplayer.width
+	// Width of the concave flare SurfaceShape draws right of the fill edge;
+	// Workspaces starts after it so it never sits on the filled flare.
+	property real fillFlare: 0
 
 	// 1. Arch Icon (Power Menu Trigger)
 	ControlPanel{
@@ -58,6 +62,14 @@ Row {
 		id: layoutDisplayer
 		localScale: parent.localScale
 		anchors.verticalCenter: parent.verticalCenter
+	}
+
+	// Extra gap so Workspaces clears the fill flare (Row adds `spacing`
+	// on both sides of this spacer).
+	Item {
+		width: Math.max(0, root.fillFlare - root.spacing)
+		height: 1
+		visible: width > 0
 	}
 
 	// 3. Workspaces

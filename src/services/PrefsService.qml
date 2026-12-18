@@ -150,7 +150,8 @@ QtObject {
             if (o.notchHeightLeft !== undefined) root.nhLeft = o.notchHeightLeft
             if (o.notchHeightCenter !== undefined) root.nhCenter = o.notchHeightCenter
             if (o.notchHeightRight !== undefined) root.nhRight = o.notchHeightRight
-            if (o.workspaceGroupSize !== undefined) root.workspaceGroupSize = o.workspaceGroupSize
+            // int property: a non-number would throw and abort the rest of _apply
+            if (typeof o.workspaceGroupSize === "number" && isFinite(o.workspaceGroupSize)) root.workspaceGroupSize = Math.round(o.workspaceGroupSize)
 
             if (o.globalHoverMode !== undefined) root.globalHoverMode = o.globalHoverMode
             if (o.hoverDashboard !== undefined) root.hoverDashboard = o.hoverDashboard
