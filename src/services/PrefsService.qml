@@ -81,6 +81,19 @@ QtObject {
         if (root._loaded) root.saveConfig()
     }
 
+    // System tray icons shown directly in the right notch before collapsing
+    // the rest behind the tray button — clamped to 0–10 (0 = all collapsed)
+    property int trayMaxVisibleItems: 3
+    // "inline": expand extra items inside the right notch (default)
+    // "dropdown": show extra items in a dropdown popup list
+    property string trayOverflowMode: "inline"
+    onTrayMaxVisibleItemsChanged: {
+        var v = Math.max(0, Math.min(10, trayMaxVisibleItems))
+        if (v !== trayMaxVisibleItems) trayMaxVisibleItems = v
+        if (root._loaded) root.saveConfig()
+    }
+    onTrayOverflowModeChanged: if (_loaded) saveConfig()
+
     // Popup Behavior
     property bool globalHoverMode: true
     property bool hoverDashboard: false
@@ -152,6 +165,8 @@ QtObject {
             if (o.notchHeightRight !== undefined) root.nhRight = o.notchHeightRight
             // int property: a non-number would throw and abort the rest of _apply
             if (typeof o.workspaceGroupSize === "number" && isFinite(o.workspaceGroupSize)) root.workspaceGroupSize = Math.round(o.workspaceGroupSize)
+            if (typeof o.trayMaxVisibleItems === "number" && isFinite(o.trayMaxVisibleItems)) root.trayMaxVisibleItems = Math.round(o.trayMaxVisibleItems)
+            if (o.trayOverflowMode === "inline" || o.trayOverflowMode === "dropdown") root.trayOverflowMode = o.trayOverflowMode
 
             if (o.globalHoverMode !== undefined) root.globalHoverMode = o.globalHoverMode
             if (o.hoverDashboard !== undefined) root.hoverDashboard = o.hoverDashboard
@@ -265,6 +280,8 @@ QtObject {
             notchHeightCenter: root.nhCenter,
             notchHeightRight: root.nhRight,
             workspaceGroupSize: root.workspaceGroupSize,
+            trayMaxVisibleItems: root.trayMaxVisibleItems,
+            trayOverflowMode: root.trayOverflowMode,
             globalHoverMode: root.globalHoverMode,
             hoverDashboard: root.hoverDashboard,
             hoverNetwork: root.hoverNetwork,

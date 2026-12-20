@@ -172,6 +172,30 @@ Item {
                         PrefsService.saveConfig()
                     }
                 }
+                SettingsDivider { localScale: root.localScale }
+                SettingsSlider {
+                    localScale: root.localScale
+                    text: "Visible Tray Icons"
+                    description: "How many system tray icons show directly in the right notch before collapsing the rest."
+                    from: 0; to: 10; stepSize: 1; value: PrefsService.trayMaxVisibleItems
+                    defaultValue: 3
+                    onValueChanged: { if (value !== PrefsService.trayMaxVisibleItems) { PrefsService.trayMaxVisibleItems = Math.round(value) } }
+                }
+                SettingsDivider { localScale: root.localScale }
+                SettingsButton {
+                    localScale: root.localScale
+                    text: "Tray Overflow Style"
+                    description: "Expand extra tray icons inside the right notch, or collapse them into a dropdown list."
+                    inputType: "options"
+                    options: ["In notch", "Dropdown list"]
+                    selectedOption: PrefsService.trayOverflowMode === "dropdown" ? "Dropdown list" : "In notch"
+                    buttonText: selectedOption
+                    defaultValue: "In notch"
+                    onOptionSelected: function(opt) {
+                        PrefsService.trayOverflowMode = (opt === "Dropdown list") ? "dropdown" : "inline"
+                        PrefsService.saveConfig()
+                    }
+                }
             }
 
             SettingsGroup {
