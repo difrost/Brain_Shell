@@ -21,16 +21,17 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "../../"
+import "../../components"
 
 // ─── LayoutDisplayer ────────────────────────────────────────────────────────
 // Left-notch module: small icon button beside the Workspaces module.
 // Shows the active tiling layout for the focused workspace.
 //
-// Layout → symbol map:
-//   dwindle  →       (nf-md-view_quilt)
-//   master   →       (nf-md-view_split_vertical)
-//   monocle  → 󰊓     (nf-md-fullscreen)
-//   scroller → 󰔧     (nf-md-scroll_horizontal)
+// Layout → Material Symbols ligature map:
+//   dwindle   → dashboard
+//   master    → view_carousel
+//   monocle   → square
+//   scrolling → view_column
 //
 // Update triggers (event-driven, no forever-loop):
 //   • Component.onCompleted     — initial read
@@ -57,11 +58,11 @@ Item {
 
     function layoutSymbol(name) {
         switch (name.toLowerCase()) {
-            case "dwindle":  return "><"   // nf-md-view_quilt
-            case "master":   return "M"   // nf-md-view_split_vertical
-            case "monocle":  return "|"+root.numWindows+"|"  // nf-md-fullscreen
-            case "scrolling": return "<"+root.numWindows+">"  // nf-md-scroll_horizontal (hyprscroller)
-            default:         return "Unknown"  // nf-md-view_dashboard (unknown fallback)
+            case "dwindle":   return "dashboard"
+            case "master":    return "view_carousel"
+            case "monocle":   return "square"
+            case "scrolling": return "view_column"
+            default:          return "help"
         }
     }
 
@@ -158,13 +159,36 @@ Item {
             }
         }
 
-        Text {
+        MaterialSymbol {
             id: icon
             anchors.centerIn: parent
-            text: root.currentLayout !== "" ? layoutSymbol(root.currentLayout) : "…"
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: Math.round(14 * localScale)
+            text: root.currentLayout !== "" ? layoutSymbol(root.currentLayout) : "more_horiz"
+            iconSize: Math.round(14 * localScale)
+            fill: 1
             color: Theme.text
+
+            // Window count badge, previously embedded in the monocle/scroller glyphs
+            Rectangle {
+                visible: root.numWindows !== "" && root.numWindows !== "  " &&
+                         (root.currentLayout === "monocle" || root.currentLayout === "scrolling")
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: -Math.round(4 * localScale)
+                anchors.bottomMargin: -Math.round(3 * localScale)
+                width: Math.max(height, countText.implicitWidth + Math.round(3 * localScale))
+                height: Math.round(10 * localScale)
+                radius: height / 2
+                color: Theme.background
+
+                Text {
+                    id: countText
+                    anchors.centerIn: parent
+                    text: root.numWindows
+                    color: Theme.text
+                    font.pixelSize: Math.round(7 * localScale)
+                    font.bold: true
+                }
+            }
 
             // Brief scale-pop on symbol change
             Behavior on text {

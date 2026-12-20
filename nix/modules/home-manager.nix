@@ -123,6 +123,7 @@ in
       ++ (with pkgs; [
         nerd-fonts.jetbrains-mono
         nerd-fonts.symbols-only
+        material-symbols
       ]);
 
     home.sessionVariables = {

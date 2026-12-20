@@ -48,7 +48,7 @@ ShellRoot {
     }
 
     // ── Platform guard ────────────────────────────────────────────────────────
-    // Supported platform: Quickshell >= 0.3, Qt >= 6.6, Hyprland with a Lua
+    // Supported platform: Quickshell >= 0.3, Qt >= 6.7, Hyprland with a Lua
     // config. Unsupported setups get a log line and a critical notification.
     property bool _luaWarned: false
 

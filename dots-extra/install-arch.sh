@@ -245,7 +245,7 @@ PACMAN_DEPS=(
     xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
 
     # Fonts
-    ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols-common
+    ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols-common ttf-material-symbols-variable
 
     cliphist
 )

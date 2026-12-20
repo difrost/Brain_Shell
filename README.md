@@ -117,7 +117,7 @@ For a complete breakdown of new features, architectural improvements, and bug fi
 > **Migrating from `hyprland.conf`:** convert your config to `hyprland.lua` first (see the [Hyprland wiki](https://wiki.hypr.land/Configuring/Start/)). The shell no longer generates or reads `.conf` files; old `Brain_ShellKeybinds.conf` and `BrainShell-hyprland.conf` files in `~/.config/Brain_Shell` are left in place and can be deleted. Nix users must drop `hyprlandIntegration.format` (Home Manager) and `configFormat` (NixOS); evaluation fails with an explanatory error while they are set.
 
 - **quickshell** v0.3+ - QML shell framework
-- **Qt6** v6.6+ - Qt6 libraries and QML engine
+- **Qt6** v6.7+ - Qt6 libraries and QML engine
 - **qt6ct** - Qt6 theme configuration
 
 </details>
@@ -192,6 +192,7 @@ For a complete breakdown of new features, architectural improvements, and bug fi
 - **ttf-jetbrains-mono-nerd** - Primary font (Nerd Font variant)
 - **ttf-noto-nerd** - Emoji and CJK support
 - **ttf-nerd-fonts-symbols-common** - Symbols support
+- **ttf-material-symbols-variable** - Material Symbols variable font (icons)
 
 </details>
 
@@ -213,7 +214,7 @@ sudo pacman -S --needed \
   wl-clipboard slurp xdg-user-dirs wf-recorder cava imagemagick awww matugen \
   wtype lm_sensors util-linux rfkill hyprland hyprsunset hyprlock hyprpolkitagent \
   hypridle xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
-  ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols-common cliphist
+  ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols-common ttf-material-symbols-variable cliphist
 
 # 2. AUR Packages (using yay, replace with paru if preferred)
 yay -S --needed quickshell-git grimblast-git

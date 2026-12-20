@@ -4,7 +4,7 @@ Notes for contributors and coding agents working on this fork of Brain Shell.
 
 ## Platform baseline
 
-- Qt >= 6.6, Quickshell >= 0.3, Hyprland >= 0.55 with a **Lua** config (`hyprland.lua`).
+- Qt >= 6.7, Quickshell >= 0.3, Hyprland >= 0.55 with a **Lua** config (`hyprland.lua`).
 - Hyprlang (`hyprland.conf`) is not supported. `hypridle.conf`, `hyprlock.conf` and the
   matugen `colors.conf` template stay hyprlang because those tools still read it.
 
